@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:printing/printing.dart';
 import 'package:pharoah_erp/web_live_sync/pharoah_web_manager.dart';
+import 'package:pharoah_erp/web_live_sync/web_app_date_logic.dart';
 import 'package:pharoah_erp/web_live_sync/web_models.dart';
 import '../pdf/web_stock_analysis_pdf.dart';
 
@@ -52,19 +53,26 @@ class _StockMovementLedgerModalState extends State<StockMovementLedgerModal> {
     String batchLabel(String raw) => raw.trim().isEmpty ? "NO BATCH" : raw.trim();
 
     final batchesInHistory = webPh.getBatchesForMedicine(widget.medicine);
-    final DateTime openingDate = DateTime(2000, 1, 1);
 
     // 0. Opening Stock & Manual Stock Adjustments from Batch History
     for (var b in batchesInHistory) {
       final bDisp = batchLabel(b.batch);
       final double bRate = b.purRate > 0 ? b.purRate : b.rate;
       if (b.openingQty != 0) {
+        final openCtx = WebAppDateLogic.resolveOpeningContext(
+          activeFY: webPh.financialYear,
+          availableFys: webPh.availableFinancialYears,
+          explicitSourceFY: b.openingSourceFY,
+          explicitOpeningDate: b.parsedOpeningDate,
+        );
         rawTxns.add({
-          'date': openingDate,
+          'date': openCtx.openingDate,
           'type': 'OPENING',
           'typeLabel': 'Opening Stock',
-          'docNo': 'OPENING',
-          'party': 'Opening Balance',
+          'docNo': openCtx.isCarriedForward ? 'FY ${openCtx.sourceFY}' : 'OPENING',
+          'party': openCtx.isCarriedForward
+              ? 'Opening Balance (B/F from FY ${openCtx.sourceFY})'
+              : 'Opening Balance',
           'batch': bDisp,
           'exp': b.exp,
           'inQty': b.openingQty > 0 ? b.openingQty : 0.0,

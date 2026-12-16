@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
+import 'app_date_logic.dart';
 import 'pharoah_manager.dart';
 import 'models.dart';
 import 'finance/party_ledger_statement_view.dart';
@@ -109,15 +110,20 @@ class SingleLedgerDetailView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ph = Provider.of<PharoahManager>(context);
+    final String activeFy = AppDateLogic.resolveActiveFY(ph.currentFY, ph.activeCompany?.fYears);
+    final DateTime fyStart = AppDateLogic.getFYStart(activeFy);
+    final DateTime fyEnd = AppDateLogic.getFYEnd(activeFy);
+    final String? prevFy = AppDateLogic.getPreviousFYString(activeFy, ph.activeCompany?.fYears);
     final rawStmt = AppAccountsCalculator.getPartyStatementData(
       party: party,
-      fromDate: DateTime(2000, 1, 1),
-      toDate: DateTime(2100, 12, 31),
+      fromDate: fyStart,
+      toDate: fyEnd,
       sales: ph.sales,
       purchases: ph.purchases,
       saleReturns: ph.saleReturns,
       purchaseReturns: ph.purchaseReturns,
       vouchers: ph.vouchers,
+      sourceFY: prevFy,
     );
 
     final List<Map<String, dynamic>> history = rawStmt.map((item) => {

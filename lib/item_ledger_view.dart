@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:pharoah_erp/app_date_logic.dart';
 import 'package:pharoah_erp/pharoah_manager.dart';
 import 'package:pharoah_erp/models.dart';
 import 'package:pharoah_erp/bill_view_only.dart'; 
@@ -94,14 +95,23 @@ class _ItemLedgerDetailViewState extends State<ItemLedgerDetailView> {
       final bKey = bLabel(b.batch);
       batchStockMap[bKey] = (batchStockMap[bKey] ?? 0) + b.openingQty + b.adjustmentQty;
       if (b.openingQty != 0) {
+        final openCtx = AppDateLogic.resolveOpeningContext(
+          activeFY: ph.currentFY,
+          availableFys: ph.activeCompany?.fYears,
+          explicitSourceFY: b.openingSourceFY,
+          explicitOpeningDate: b.parsedOpeningDate,
+        );
         history.add({
-          'date': DateTime(2000, 1, 1),
+          'date': openCtx.openingDate,
           'type': 'OPENING',
           'qty': b.openingQty.abs(),
-          'party': 'Opening Stock',
+          'party': openCtx.isCarriedForward
+              ? 'Opening Stock (B/F FY ${openCtx.sourceFY})'
+              : 'Opening Stock',
           'bill': null,
           'batch': bKey,
           'isIn': b.openingQty > 0,
+          'sortOrder': 0,
         });
       }
       if (b.adjustmentQty != 0) {
@@ -155,7 +165,13 @@ class _ItemLedgerDetailViewState extends State<ItemLedgerDetailView> {
       }
     }
 
-    history.sort((a, b) => b['date'].compareTo(a['date']));
+    history.sort((a, b) {
+      final int cmp = (b['date'] as DateTime).compareTo(a['date'] as DateTime);
+      if (cmp != 0) return cmp;
+      final int soA = (a['sortOrder'] as int?) ?? 1;
+      final int soB = (b['sortOrder'] as int?) ?? 1;
+      return soB.compareTo(soA); // Keep OPENING at bottom in newest-first view
+    });
     var displayHistory = selectedBatch == "ALL" ? history : history.where((h) => h['batch'] == selectedBatch).toList();
 
     return Scaffold(

@@ -242,6 +242,8 @@ class BatchInfo {
   int version;
   int updatedAt;
   bool legacyOpeningHealPending;
+  String openingSourceFY;
+  String openingDate;
   List<BatchAdjustmentRecord> adjustmentHistory;
 
   BatchInfo({
@@ -267,8 +269,13 @@ class BatchInfo {
     this.version = 1,
     this.updatedAt = 0,
     this.legacyOpeningHealPending = false,
+    this.openingSourceFY = "",
+    this.openingDate = "",
     List<BatchAdjustmentRecord>? adjustmentHistory,
   }) : adjustmentHistory = adjustmentHistory ?? [];
+
+  DateTime? get parsedOpeningDate =>
+      openingDate.trim().isNotEmpty ? DateTime.tryParse(openingDate.trim()) : null;
 
   Map<String, dynamic> toMap() => {
     'batch': batch, 
@@ -292,6 +299,8 @@ class BatchInfo {
     'status': status,
     'version': version,
     'updatedAt': updatedAt,
+    if (openingSourceFY.isNotEmpty) 'openingSourceFY': openingSourceFY,
+    if (openingDate.isNotEmpty) 'openingDate': openingDate,
     'adjustmentHistory': adjustmentHistory.map((a) => a.toMap()).toList(),
   };
 
@@ -321,6 +330,8 @@ class BatchInfo {
         ((map['qty'] ?? 0.0) as num).toDouble() > 0 &&
         ((map['adjustmentQty'] ?? 0.0) as num).toDouble() == 0.0 &&
         map['isShell'] != true,
+    openingSourceFY: (map['openingSourceFY'] ?? "").toString().trim(),
+    openingDate: (map['openingDate'] ?? "").toString().trim(),
     adjustmentHistory: map['adjustmentHistory'] != null && map['adjustmentHistory'] is List
         ? (map['adjustmentHistory'] as List)
             .map((e) => BatchAdjustmentRecord.fromMap(Map<String, dynamic>.from(e as Map)))

@@ -247,7 +247,6 @@ class _AppStockMovementSheetState extends State<AppStockMovementSheet> {
                       final Color tColor = t['color'] as Color;
                       final IconData tIcon = t['icon'] as IconData;
                       final DateTime dt = t['date'] as DateTime;
-                      final bool isOpening = t['type'] == 'OPENING';
 
                       return Container(
                         padding: const EdgeInsets.all(11),
@@ -283,7 +282,7 @@ class _AppStockMovementSheetState extends State<AppStockMovementSheet> {
                                         ),
                                       ),
                                       Text(
-                                        "${isOpening ? 'Opening' : DateFormat('dd MMM yyyy').format(dt)}  •  Doc: ${t['docNo']}",
+                                        "${DateFormat('dd MMM yyyy').format(dt)}  •  Doc: ${t['docNo']}",
                                         style: const TextStyle(color: MargStockTheme.textMuted, fontSize: 10.5),
                                       ),
                                     ],

@@ -119,6 +119,18 @@ class _WebBankBookWidgetState extends State<WebBankBookWidget> {
     double totalIn = statement.fold(0.0, (sum, it) => sum + (it['in'] as double));
     double totalOut = statement.fold(0.0, (sum, it) => sum + (it['out'] as double));
     double closingBal = openBal + totalIn - totalOut;
+    final String activeBankFy = WebAppDateLogic.resolveActiveFY(
+      widget.webPh.financialYear,
+      widget.webPh.availableFinancialYears,
+    );
+    final DateTime bankFyStart = WebAppDateLogic.getFYStart(activeBankFy);
+    final DateTime fDateOnly = _dateOnly(fromDate);
+    final String? bankPrevFy = !fDateOnly.isAfter(_dateOnly(bankFyStart))
+        ? WebAppDateLogic.getPreviousFYString(activeBankFy, widget.webPh.availableFinancialYears)
+        : null;
+    final String openingBalLabel = bankPrevFy != null && bankPrevFy.isNotEmpty
+        ? "OPENING BAL (${DateFormat('dd/MM/yy').format(fromDate)} • FY $bankPrevFy)"
+        : "OPENING BAL (${DateFormat('dd/MM/yy').format(fromDate)})";
 
     return Container(
       decoration: BoxDecoration(
@@ -162,7 +174,7 @@ class _WebBankBookWidgetState extends State<WebBankBookWidget> {
           // Tally stats
           Row(
             children: [
-              Expanded(child: _statBox("OPENING BALANCE", "₹${openBal.toStringAsFixed(2)}", Colors.white70, Colors.black26)),
+              Expanded(child: _statBox(openingBalLabel, "₹${openBal.toStringAsFixed(2)}", Colors.white70, Colors.black26)),
               const SizedBox(width: 8),
               Expanded(child: _statBox("PERIOD INFLOW (+)", "₹${totalIn.toStringAsFixed(2)}", Colors.greenAccent, const Color(0xFF064E3B))),
               const SizedBox(width: 8),

@@ -5466,6 +5466,13 @@ bool registerBatchActivity({
       final p = parties.firstWhere(
         (element) => element.id == partyId || element.name.trim().toUpperCase() == partyId.trim().toUpperCase(),
       );
+      final String activeFy = AppDateLogic.resolveActiveFY(currentFY, activeCompany?.fYears);
+      final DateTime fyStart = AppDateLogic.getFYStart(activeFy);
+      final DateTime fromOnly = DateTime(fromDate.year, fromDate.month, fromDate.day);
+      final DateTime fyStartOnly = DateTime(fyStart.year, fyStart.month, fyStart.day);
+      final String? prevFy = !fromOnly.isAfter(fyStartOnly)
+          ? AppDateLogic.getPreviousFYString(activeFy, activeCompany?.fYears)
+          : null;
       return AppAccountsCalculator.getPartyStatementData(
         party: p,
         fromDate: fromDate,
@@ -5475,6 +5482,7 @@ bool registerBatchActivity({
         saleReturns: saleReturns,
         purchaseReturns: purchaseReturns,
         vouchers: vouchers,
+        sourceFY: prevFy,
       );
     } catch (_) {
       return [];

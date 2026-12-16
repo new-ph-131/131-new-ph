@@ -357,7 +357,13 @@ class _PartyLedgerStatementViewState extends State<PartyLedgerStatementView> {
               children: [
                 Expanded(
                   flex: 5,
-                  child: Text("OPENING BALANCE B/F", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(particular.toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+                      Text(DateFormat('dd/MM/yyyy').format(dt), style: TextStyle(fontSize: 9.5, color: Colors.grey.shade700)),
+                    ],
+                  ),
                 ),
                 Expanded(
                   flex: 3,

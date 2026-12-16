@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../pharoah_manager.dart';
 import '../models.dart';
+import '../app_date_logic.dart';
 import '../logic/app_accounts_calculator.dart';
 import '../pharoah_date_controller.dart';
 import 'bank_transaction_model.dart';
@@ -20,10 +21,11 @@ class CashBankBookView extends StatefulWidget {
 class _CashBankBookViewState extends State<CashBankBookView> with SingleTickerProviderStateMixin {
   late TabController _tabController;
   Bank? _selectedBank;
-  DateTime _fromDate = DateTime.now().subtract(const Duration(days: 30));
+  DateTime _fromDate = DateTime.now();
   DateTime _toDate = DateTime.now();
   String _searchQuery = "";
   bool _isInit = false;
+  String _lastSyncedFy = "";
 
   @override
   void initState() {
@@ -34,8 +36,15 @@ class _CashBankBookViewState extends State<CashBankBookView> with SingleTickerPr
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final ph = Provider.of<PharoahManager>(context, listen: false);
+    if (!_isInit || _lastSyncedFy != ph.currentFY) {
+      final String activeFy = AppDateLogic.resolveActiveFY(ph.currentFY, ph.activeCompany?.fYears);
+      final range = AppDateLogic.getRegisterDateRange(activeFy);
+      _fromDate = range.fromDate;
+      _toDate = range.toDate;
+      _lastSyncedFy = ph.currentFY;
+    }
     if (!_isInit) {
-      final ph = Provider.of<PharoahManager>(context, listen: false);
       if (ph.banks.isNotEmpty && _selectedBank == null) {
         _selectedBank = ph.banks.first;
       }
@@ -169,6 +178,13 @@ class _CashBankBookViewState extends State<CashBankBookView> with SingleTickerPr
   // 💵 TAB 1: CASH BOOK (CASH-IN-HAND REGISTER)
   // ===========================================================================
   Widget _buildCashBookTab(PharoahManager ph) {
+    final String activeCashFy = AppDateLogic.resolveActiveFY(ph.currentFY, ph.activeCompany?.fYears);
+    final DateTime cashFyStart = AppDateLogic.getFYStart(activeCashFy);
+    final bool isAtFyStart = !DateTime(_fromDate.year, _fromDate.month, _fromDate.day)
+        .isAfter(DateTime(cashFyStart.year, cashFyStart.month, cashFyStart.day));
+    final String? cashPrevFy = isAtFyStart
+        ? AppDateLogic.getPreviousFYString(activeCashFy, ph.activeCompany?.fYears)
+        : null;
     final rawCashStatement = AppAccountsCalculator.getCashBookStatement(
       fromDate: _fromDate,
       toDate: _toDate,
@@ -178,6 +194,7 @@ class _CashBankBookViewState extends State<CashBankBookView> with SingleTickerPr
       saleReturns: ph.saleReturns,
       purchaseReturns: ph.purchaseReturns,
       openingCash: 0.0,
+      sourceFY: cashPrevFy,
     );
 
     final q = _searchQuery.trim().toLowerCase();
@@ -219,7 +236,16 @@ class _CashBankBookViewState extends State<CashBankBookView> with SingleTickerPr
                         color: Colors.amber.withOpacity(0.12),
                         child: Row(
                           children: [
-                            const Expanded(flex: 5, child: Text("OPENING BALANCE B/F", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11))),
+                            Expanded(
+                              flex: 5,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text((item['particulars'] ?? 'OPENING BALANCE B/F').toString().toUpperCase(), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+                                  Text(DateFormat('dd/MM/yyyy').format(item['date'] as DateTime), style: TextStyle(fontSize: 9.5, color: Colors.grey.shade700)),
+                                ],
+                              ),
+                            ),
                             Expanded(flex: 2, child: Text(inAmt > 0 ? "₹${inAmt.toStringAsFixed(2)}" : "-", textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.green))),
                             Expanded(flex: 2, child: Text(outAmt > 0 ? "₹${outAmt.toStringAsFixed(2)}" : "-", textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.red))),
                             Expanded(flex: 3, child: Text("₹${bal.toStringAsFixed(2)}", textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11))),
@@ -323,8 +349,20 @@ class _CashBankBookViewState extends State<CashBankBookView> with SingleTickerPr
 
     double totalIn = rawBankTxns.fold(0.0, (s, t) => s + t.amountIn);
     double totalOut = rawBankTxns.fold(0.0, (s, t) => s + t.amountOut);
-    double openingBal = selectedBank.openingBalance;
+    final DateTime bankBeforeDate = DateTime(_fromDate.year, _fromDate.month, _fromDate.day);
+    double openingBal = AppAccountsCalculator.calculateBankOpeningBalance(
+      bank: selectedBank,
+      beforeDate: bankBeforeDate,
+      sales: ph.sales,
+      purchases: ph.purchases,
+      vouchers: ph.vouchers,
+    );
     double closingBal = openingBal + totalIn - totalOut;
+    final String activeBankFy = AppDateLogic.resolveActiveFY(ph.currentFY, ph.activeCompany?.fYears);
+    final DateTime bankFyStart = AppDateLogic.getFYStart(activeBankFy);
+    final String? bankPrevFy = !bankBeforeDate.isAfter(DateTime(bankFyStart.year, bankFyStart.month, bankFyStart.day))
+        ? AppDateLogic.getPreviousFYString(activeBankFy, ph.activeCompany?.fYears)
+        : null;
 
     return Column(
       children: [
@@ -368,7 +406,21 @@ class _CashBankBookViewState extends State<CashBankBookView> with SingleTickerPr
                         color: Colors.indigo.withOpacity(0.08),
                         child: Row(
                           children: [
-                            const Expanded(flex: 5, child: Text("OPENING BALANCE B/F", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11))),
+                            Expanded(
+                              flex: 5,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    bankPrevFy != null && bankPrevFy.isNotEmpty
+                                        ? "OPENING BALANCE B/F (FY $bankPrevFy)"
+                                        : "OPENING BALANCE B/F",
+                                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+                                  ),
+                                  Text(DateFormat('dd/MM/yyyy').format(_fromDate), style: TextStyle(fontSize: 9.5, color: Colors.grey.shade700)),
+                                ],
+                              ),
+                            ),
                             Expanded(flex: 2, child: Text(openingBal >= 0 ? "₹${openingBal.toStringAsFixed(0)}" : "-", textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.green))),
                             Expanded(flex: 2, child: Text(openingBal < 0 ? "₹${openingBal.abs().toStringAsFixed(0)}" : "-", textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11, color: Colors.red))),
                             Expanded(flex: 3, child: Text("₹${openingBal.toStringAsFixed(0)}", textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11))),

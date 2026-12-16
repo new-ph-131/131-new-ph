@@ -6150,6 +6150,13 @@ class PharoahWebManager with ChangeNotifier {
     } catch (e) {
       return [];
     }
+    final String activeFy = WebAppDateLogic.resolveActiveFY(financialYear, availableFinancialYears);
+    final DateTime fyStart = WebAppDateLogic.getFYStart(activeFy);
+    final DateTime fromOnly = DateTime(fromDate.year, fromDate.month, fromDate.day);
+    final DateTime fyStartOnly = DateTime(fyStart.year, fyStart.month, fyStart.day);
+    final String? prevFy = !fromOnly.isAfter(fyStartOnly)
+        ? WebAppDateLogic.getPreviousFYString(activeFy, availableFinancialYears)
+        : null;
     return WebAccountsCalculator.getPartyStatementData(
       party: partyObj,
       fromDate: fromDate,
@@ -6159,6 +6166,7 @@ class PharoahWebManager with ChangeNotifier {
       saleReturns: saleReturns,
       purchaseReturns: purchaseReturns,
       vouchers: vouchers,
+      sourceFY: prevFy,
     );
   }
 

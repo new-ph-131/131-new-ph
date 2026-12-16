@@ -229,6 +229,7 @@ class AppAccountsCalculator {
     required List<SaleReturn> saleReturns,
     required List<PurchaseReturn> purchaseReturns,
     required List<Voucher> vouchers,
+    String? sourceFY,
   }) {
     final String pName = party.name.trim().toUpperCase();
     final String pId = party.id;
@@ -627,16 +628,20 @@ class AppAccountsCalculator {
       }
     }
 
+    final String cleanSourceFy = (sourceFY ?? '').trim();
     List<Map<String, dynamic>> finalStatement = [];
     finalStatement.add({
       'date': fromDate,
-      'ref': 'OP-BAL',
+      'ref': cleanSourceFy.isNotEmpty ? 'FY $cleanSourceFy' : 'OP-BAL',
       'type': 'OPENING',
       'dr': runningBal >= 0 ? runningBal : 0.0,
       'cr': runningBal < 0 ? runningBal.abs() : 0.0,
       'balance': runningBal,
       'bal': runningBal,
-      'particulars': 'Opening Balance B/F',
+      'particulars': cleanSourceFy.isNotEmpty
+          ? 'Opening Balance B/F (FY $cleanSourceFy)'
+          : 'Opening Balance B/F',
+      if (cleanSourceFy.isNotEmpty) 'sourceFY': cleanSourceFy,
     });
 
     for (var item in allTxns) {
@@ -712,6 +717,7 @@ class AppAccountsCalculator {
     List<SaleReturn> saleReturns = const [],
     List<PurchaseReturn> purchaseReturns = const [],
     double openingCash = 0.0,
+    String? sourceFY,
   }) {
     List<Map<String, dynamic>> allCashTxns = [];
 
@@ -840,15 +846,19 @@ class AppAccountsCalculator {
       }
     }
 
+    final String cleanCashSourceFy = (sourceFY ?? '').trim();
     List<Map<String, dynamic>> statement = [];
     statement.add({
       'date': fromDate,
-      'ref': 'OP-BAL',
-      'particulars': 'Opening Cash Balance B/F',
+      'ref': cleanCashSourceFy.isNotEmpty ? 'FY $cleanCashSourceFy' : 'OP-BAL',
+      'particulars': cleanCashSourceFy.isNotEmpty
+          ? 'Opening Cash Balance B/F (FY $cleanCashSourceFy)'
+          : 'Opening Cash Balance B/F',
       'type': 'OPENING',
       'in': runningBal >= 0 ? runningBal : 0.0,
       'out': runningBal < 0 ? runningBal.abs() : 0.0,
       'balance': runningBal,
+      if (cleanCashSourceFy.isNotEmpty) 'sourceFY': cleanCashSourceFy,
     });
 
     final DateTime cashStart = DateTime(fromDate.year, fromDate.month, fromDate.day);

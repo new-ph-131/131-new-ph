@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'models.dart';
+import 'app_date_logic.dart';
 import 'inventory_logic_center.dart';
 import 'expiry_master.dart';
 
@@ -431,6 +432,13 @@ class FYTransferEngine {
 
         bObj.openingQty = bObj.qty;
         bObj.adjustmentQty = 0;
+        if (bObj.openingQty > 0) {
+          bObj.openingSourceFY = sourceFY;
+          bObj.openingDate = AppDateLogic.getFYStart(targetFY).toIso8601String();
+        } else {
+          bObj.openingSourceFY = "";
+          bObj.openingDate = "";
+        }
         processedBatches.add(bObj.toMap());
       }
 
@@ -466,6 +474,8 @@ class FYTransferEngine {
             rateA: m.rateA > 0 ? m.rateA : m.mrp,
             rateB: m.rateB,
             rateC: m.rateC,
+            openingSourceFY: sourceFY,
+            openingDate: AppDateLogic.getFYStart(targetFY).toIso8601String(),
           );
           correctedBatches[key] = [openingBatch.toMap()];
         } else if (hadSourceBatches) {
@@ -980,12 +990,18 @@ class FYTransferEngine {
           purRate: pbPur,
           exactEmptyBatchLot: true,
         );
+        final String targetFyStartIso = AppDateLogic.getFYStart(targetFY).toIso8601String();
         if (idx != -1) {
           matchedTargetIndices.add(idx);
           if (targetList[idx].openingQty != carriedOpening) {
             targetList[idx].openingQty = carriedOpening;
+            targetList[idx].openingSourceFY = carriedOpening > 0 ? prevFY : "";
+            targetList[idx].openingDate = carriedOpening > 0 ? targetFyStartIso : "";
             targetList[idx].version = (targetList[idx].version < 1 ? 1 : targetList[idx].version) + 1;
             targetList[idx].updatedAt = nowTs;
+          } else if (carriedOpening > 0 && targetList[idx].openingSourceFY.isEmpty) {
+            targetList[idx].openingSourceFY = prevFY;
+            targetList[idx].openingDate = targetFyStartIso;
           }
         } else {
           final BatchInfo carriedCopy = BatchInfo.fromMap(pb.toMap());
@@ -993,6 +1009,8 @@ class FYTransferEngine {
           carriedCopy.qty = carriedOpening;
           carriedCopy.adjustmentQty = 0;
           carriedCopy.adjustmentHistory = [];
+          carriedCopy.openingSourceFY = carriedOpening > 0 ? prevFY : "";
+          carriedCopy.openingDate = carriedOpening > 0 ? targetFyStartIso : "";
           carriedCopy.version = (carriedCopy.version < 1 ? 1 : carriedCopy.version) + 1;
           carriedCopy.updatedAt = nowTs;
           targetList.add(carriedCopy);
@@ -1005,6 +1023,8 @@ class FYTransferEngine {
         if (!matchedTargetIndices.contains(ti) && targetList[ti].openingQty != 0.0) {
           if (prevBatches.isNotEmpty || targetList[ti].batch.trim().toUpperCase() != "OPENING") {
             targetList[ti].openingQty = 0.0;
+            targetList[ti].openingSourceFY = "";
+            targetList[ti].openingDate = "";
             targetList[ti].version = (targetList[ti].version < 1 ? 1 : targetList[ti].version) + 1;
             targetList[ti].updatedAt = nowTs;
           }
@@ -1045,11 +1065,15 @@ class FYTransferEngine {
             rateA: pm.rateA > 0 ? pm.rateA : pm.mrp,
             rateB: pm.rateB,
             rateC: pm.rateC,
+            openingSourceFY: prevFY,
+            openingDate: AppDateLogic.getFYStart(targetFY).toIso8601String(),
             version: 1,
             updatedAt: nowTs,
           ));
         } else if (opIdx != -1 && targetList[opIdx].openingQty != pm.stock) {
           targetList[opIdx].openingQty = pm.stock;
+          targetList[opIdx].openingSourceFY = prevFY;
+          targetList[opIdx].openingDate = AppDateLogic.getFYStart(targetFY).toIso8601String();
           targetList[opIdx].version = (targetList[opIdx].version < 1 ? 1 : targetList[opIdx].version) + 1;
           targetList[opIdx].updatedAt = nowTs;
         }

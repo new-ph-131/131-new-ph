@@ -1,5 +1,6 @@
 // FILE: lib/inventory_intel/app_stock/app_stock_analytics_engine.dart
 import 'package:flutter/material.dart';
+import 'package:pharoah_erp/app_date_logic.dart';
 import 'package:pharoah_erp/expiry_master.dart';
 import 'package:pharoah_erp/models.dart';
 import 'package:pharoah_erp/pharoah_manager.dart';
@@ -138,7 +139,6 @@ class AppStockAnalyticsEngine {
 
     final List<Map<String, dynamic>> rawTxns = [];
     final batchesInHistory = ph.getBatchesForMedicine(medicine);
-    final DateTime openingDate = DateTime(2000, 1, 1);
 
     // 0. Opening Stock & Manual Adjustments
     for (final b in batchesInHistory) {
@@ -146,12 +146,20 @@ class AppStockAnalyticsEngine {
       final double bRate = b.purRate > 0 ? b.purRate : b.rate;
 
       if (b.openingQty != 0) {
+        final openCtx = AppDateLogic.resolveOpeningContext(
+          activeFY: ph.currentFY,
+          availableFys: ph.activeCompany?.fYears,
+          explicitSourceFY: b.openingSourceFY,
+          explicitOpeningDate: b.parsedOpeningDate,
+        );
         rawTxns.add({
-          'date': openingDate,
+          'date': openCtx.openingDate,
           'type': 'OPENING',
           'typeLabel': 'Opening Stock',
-          'docNo': 'OPENING',
-          'party': 'Opening Balance',
+          'docNo': openCtx.isCarriedForward ? 'FY ${openCtx.sourceFY}' : 'OPENING',
+          'party': openCtx.isCarriedForward
+              ? 'Opening Balance (B/F from FY ${openCtx.sourceFY})'
+              : 'Opening Balance',
           'batch': bDisp,
           'exp': b.exp,
           'inQty': b.openingQty > 0 ? b.openingQty : 0.0,

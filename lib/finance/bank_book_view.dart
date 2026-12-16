@@ -5,6 +5,8 @@ import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import '../pharoah_manager.dart';
 import '../models.dart';
+import '../app_date_logic.dart';
+import '../logic/app_accounts_calculator.dart';
 import 'bank_transaction_model.dart';
 import '../pharoah_date_controller.dart';
 
@@ -17,8 +19,24 @@ class BankBookView extends StatefulWidget {
 
 class _BankBookViewState extends State<BankBookView> {
   Bank? selectedBank;
-  DateTime fromDate = DateTime.now().subtract(const Duration(days: 30));
+  DateTime fromDate = DateTime.now();
   DateTime toDate = DateTime.now();
+  bool _isInit = false;
+  String _lastSyncedFy = "";
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final ph = Provider.of<PharoahManager>(context, listen: false);
+    if (!_isInit || _lastSyncedFy != ph.currentFY) {
+      final String activeFy = AppDateLogic.resolveActiveFY(ph.currentFY, ph.activeCompany?.fYears);
+      final range = AppDateLogic.getRegisterDateRange(activeFy);
+      fromDate = range.fromDate;
+      toDate = range.toDate;
+      _lastSyncedFy = ph.currentFY;
+      _isInit = true;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +48,13 @@ class _BankBookViewState extends State<BankBookView> {
     if (selectedBank != null) {
       // NAYA: Logic integrated directly for accurate statement
       txns = ph.getBankStatement(selectedBank!.name, fromDate, toDate);
-      openBal = selectedBank!.openingBalance;
+      openBal = AppAccountsCalculator.calculateBankOpeningBalance(
+        bank: selectedBank!,
+        beforeDate: DateTime(fromDate.year, fromDate.month, fromDate.day),
+        sales: ph.sales,
+        purchases: ph.purchases,
+        vouchers: ph.vouchers,
+      );
     }
 
     return Scaffold(
@@ -100,7 +124,7 @@ class _BankBookViewState extends State<BankBookView> {
     return ListView.builder(
       itemCount: list.length + 1,
       itemBuilder: (c, i) {
-        if (i == 0) return _buildOpeningRow(openBal);
+        if (i == 0) return _buildOpeningRow(openBal, ph);
         final t = list[i - 1];
         currentBal += (t.amountIn - t.amountOut);
         return Container(
@@ -125,14 +149,36 @@ class _BankBookViewState extends State<BankBookView> {
     );
   }
 
-  Widget _buildOpeningRow(double bal) => Container(
-    padding: const EdgeInsets.all(10),
-    color: Colors.blue.withOpacity(0.05),
-    child: Row(children: [
-      const Expanded(flex: 6, child: Text("OPENING BALANCE", style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11))),
-      Expanded(flex: 4, child: Text("₹${bal.toStringAsFixed(2)}", textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11))),
-    ]),
-  );
+  Widget _buildOpeningRow(double bal, PharoahManager ph) {
+    final String activeFy = AppDateLogic.resolveActiveFY(ph.currentFY, ph.activeCompany?.fYears);
+    final DateTime fyStart = AppDateLogic.getFYStart(activeFy);
+    final DateTime fromOnly = DateTime(fromDate.year, fromDate.month, fromDate.day);
+    final String? prevFy = !fromOnly.isAfter(DateTime(fyStart.year, fyStart.month, fyStart.day))
+        ? AppDateLogic.getPreviousFYString(activeFy, ph.activeCompany?.fYears)
+        : null;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      color: Colors.blue.withOpacity(0.05),
+      child: Row(children: [
+        Expanded(
+          flex: 6,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                prevFy != null && prevFy.isNotEmpty
+                    ? "OPENING BALANCE B/F (FY $prevFy)"
+                    : "OPENING BALANCE",
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
+              ),
+              Text(DateFormat('dd/MM/yyyy').format(fromDate), style: TextStyle(fontSize: 9.5, color: Colors.grey.shade700)),
+            ],
+          ),
+        ),
+        Expanded(flex: 4, child: Text("₹${bal.toStringAsFixed(2)}", textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11))),
+      ]),
+    );
+  }
 
   Widget _buildFooter(List<BankTransaction> list, double openBal) {
     double totalIn = list.fold(0, (sum, item) => sum + item.amountIn);

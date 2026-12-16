@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import '../app_date_logic.dart';
 import '../pharoah_manager.dart';
 import '../models.dart';
 import '../../pdf/statements/item_ledger_pdf.dart';
@@ -76,11 +77,51 @@ class _ItemMovementLedgerViewState extends State<ItemMovementLedgerView> {
         history.add({'date': r.date, 'type': 'PURCHASE RETURN', 'party': r.distributorName, 'in': 0.0, 'out': it.qty + it.freeQty, 'batch': it.batch, 'ref': r.billNo});
       }
     }
-    history.sort((a, b) => a['date'].compareTo(b['date']));
-    final batches = ph.batchHistory[selectedMed!.identityKey] ?? [];
-    double runningStock = batches.fold(0.0, (sum, b) => sum + b.openingQty + b.adjustmentQty);
+    final batches = ph.getBatchesForMedicine(selectedMed!);
+    for (var b in batches) {
+      if (b.openingQty != 0) {
+        final openCtx = AppDateLogic.resolveOpeningContext(
+          activeFY: ph.currentFY,
+          availableFys: ph.activeCompany?.fYears,
+          explicitSourceFY: b.openingSourceFY,
+          explicitOpeningDate: b.parsedOpeningDate,
+        );
+        history.add({
+          'date': openCtx.openingDate,
+          'type': 'OPENING',
+          'party': openCtx.isCarriedForward
+              ? 'Opening Stock (B/F FY ${openCtx.sourceFY})'
+              : 'Opening Stock',
+          'in': b.openingQty > 0 ? b.openingQty : 0.0,
+          'out': b.openingQty < 0 ? b.openingQty.abs() : 0.0,
+          'batch': b.batch,
+          'ref': openCtx.isCarriedForward ? 'FY ${openCtx.sourceFY}' : 'OPENING',
+          'sortOrder': 0,
+        });
+      }
+      if (b.adjustmentQty != 0) {
+        history.add({
+          'date': b.updatedAt > 0 ? DateTime.fromMillisecondsSinceEpoch(b.updatedAt) : DateTime.now(),
+          'type': 'ADJ',
+          'party': b.adjReason.isNotEmpty ? 'Stock Adj (${b.adjReason})' : 'Stock Adjustment',
+          'in': b.adjustmentQty > 0 ? b.adjustmentQty : 0.0,
+          'out': b.adjustmentQty < 0 ? b.adjustmentQty.abs() : 0.0,
+          'batch': b.batch,
+          'ref': 'ADJ',
+          'sortOrder': 2,
+        });
+      }
+    }
+    history.sort((a, b) {
+      final int soA = (a['sortOrder'] as int?) ?? 1;
+      final int soB = (b['sortOrder'] as int?) ?? 1;
+      if (soA == 0 && soB != 0) return -1;
+      if (soB == 0 && soA != 0) return 1;
+      return (a['date'] as DateTime).compareTo(b['date'] as DateTime);
+    });
+    double runningStock = 0.0;
     for (var entry in history) {
-      runningStock += (entry['in'] - entry['out']);
+      runningStock += ((entry['in'] as double) - (entry['out'] as double));
       entry['bal'] = runningStock;
     }
     return history.reversed.toList();
@@ -105,7 +146,7 @@ class _ItemMovementLedgerViewState extends State<ItemMovementLedgerView> {
     itemCount: data.length,
     itemBuilder: (c, i) => ListTile(
       title: Text(data[i]['party']),
-      subtitle: Text("${data[i]['type']} | Bal: ${data[i]['bal']}"),
+      subtitle: Text("${DateFormat('dd/MM/yy').format(data[i]['date'] as DateTime)} | ${data[i]['type']} | Bal: ${formatQty((data[i]['bal'] as num).toDouble())}"),
       trailing: Text("${data[i]['in'] > 0 ? '+' : '-'}${data[i]['in'] > 0 ? data[i]['in'] : data[i]['out']}"),
     ),
   );

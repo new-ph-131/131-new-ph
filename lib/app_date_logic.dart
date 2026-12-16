@@ -158,4 +158,64 @@ class AppDateLogic {
     }
     return candidateDate;
   }
+
+  /// Resolves a valid active FY string, falling back to available FYs or current system FY.
+  static String resolveActiveFY(String? rawFy, [Iterable<String>? availableFys]) {
+    final String clean = (rawFy ?? '').trim();
+    if (clean.isNotEmpty && clean != 'default_fy' && clean.contains('-')) {
+      return clean;
+    }
+    if (availableFys != null) {
+      final sorted = sortFYList(availableFys);
+      if (sorted.isNotEmpty) return sorted.last;
+    }
+    return getCurrentFYString();
+  }
+
+  /// Returns the immediately preceding Financial Year in [availableFys] before [activeFY], if any.
+  static String? getPreviousFYString(String activeFY, Iterable<String>? availableFys) {
+    if (availableFys == null) return null;
+    final String cleanActive = activeFY.trim();
+    if (cleanActive.isEmpty || !cleanActive.contains('-')) return null;
+    final List<String> sorted = sortFYList([...availableFys, cleanActive]);
+    int activeStartYear = int.tryParse(cleanActive.split('-').first) ?? 0;
+    if (activeStartYear < 2000 && activeStartYear > 0) activeStartYear += 2000;
+    final int idx = sorted.indexWhere((y) {
+      int yr = int.tryParse(y.split('-').first) ?? 0;
+      if (yr < 2000 && yr > 0) yr += 2000;
+      return yr == activeStartYear;
+    });
+    if (idx > 0) return sorted[idx - 1];
+    return null;
+  }
+
+  /// Resolves the effective Opening Stock / Opening Balance date (1st April of active FY)
+  /// and the previous FY it was brought forward from, replacing legacy 01/01/2000 placeholders.
+  static ({DateTime openingDate, String sourceFY, bool isCarriedForward}) resolveOpeningContext({
+    required String activeFY,
+    Iterable<String>? availableFys,
+    String? explicitSourceFY,
+    DateTime? explicitOpeningDate,
+  }) {
+    final String cleanActive = resolveActiveFY(activeFY, availableFys);
+    final DateTime fyStart = getFYStart(cleanActive);
+    final String? explicitClean = (explicitSourceFY != null && explicitSourceFY.trim().isNotEmpty)
+        ? explicitSourceFY.trim()
+        : null;
+    final String? prevFy = explicitClean ?? getPreviousFYString(cleanActive, availableFys);
+    DateTime effectiveDate = fyStart;
+    if (explicitOpeningDate != null) {
+      effectiveDate = DateTime(
+        explicitOpeningDate.year,
+        explicitOpeningDate.month,
+        explicitOpeningDate.day,
+      );
+    }
+    final bool carried = prevFy != null && prevFy.isNotEmpty;
+    return (
+      openingDate: effectiveDate,
+      sourceFY: prevFy ?? '',
+      isCarriedForward: carried,
+    );
+  }
 }
