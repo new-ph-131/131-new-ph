@@ -1504,8 +1504,8 @@ void main() {
       expect(cancelledPc.isDeleted, equals(0));
       expect(cancelledPc.internalNo, equals('PCH-2'));
 
-      // Scenario 10: Cancelling a Pending challan must have zero stock mutation
-      expect(ph.medicines.first.stock, equals(stockBeforeCancel));
+      // Scenario 10: Cancelling Pending challans reverts live stock impact (+2 for sale, -5 for purchase => net -3)
+      expect(ph.medicines.first.stock, equals(stockBeforeCancel - 3.0));
 
       // Supplier Ref SUP-202 can now be re-entered cleanly with new PCH-4
       final dupCheck = findDuplicateSupplierChallan(

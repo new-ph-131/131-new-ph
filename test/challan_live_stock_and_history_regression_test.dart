@@ -419,7 +419,7 @@ void main() {
       paymentMode: 'CREDIT',
       linkedChallanIds: [pendingSc.id],
     );
-    final fy2Rebuild = InventoryLogicCenter.rebuildAllInventory(
+    InventoryLogicCenter.rebuildAllInventory(
       medicines: fy2Meds,
       batchHistory: {med.identityKey: [fy2Batch]},
       purchases: [],
@@ -429,7 +429,7 @@ void main() {
       saleChallans: [fy2ScBilled],
       purchaseChallans: [pendingPc],
     );
-    expect(fy2Rebuild.medicines.first.stock, equals(70.0));
+    expect(fy2Meds.first.stock, equals(70.0));
 
     // Cascade verification preserves both openingQty=80 & live stock=70
     final cascade = FYTransferEngine.cascadeSingleYearStep(
