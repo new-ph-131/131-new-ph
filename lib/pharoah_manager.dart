@@ -234,6 +234,8 @@ class PharoahManager with ChangeNotifier {
       sales: sales,
       saleReturns: saleReturns,
       purchaseReturns: purchaseReturns,
+      saleChallans: saleChallans,
+      purchaseChallans: purchaseChallans,
     );
     notifyListeners();
   }
@@ -848,7 +850,9 @@ class PharoahManager with ChangeNotifier {
         purchases: purchases, 
         sales: sales,
         saleReturns: saleReturns,      
-        purchaseReturns: purchaseReturns 
+        purchaseReturns: purchaseReturns,
+        saleChallans: saleChallans,
+        purchaseChallans: purchaseChallans,
       );
       await _refreshForwardChallanStatusCache();
     } catch (e) {
@@ -1043,7 +1047,7 @@ Future<void> finalizeSale({
     }
     
     // Rebuild first, then Save
-    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns); 
+    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns, saleChallans: saleChallans, purchaseChallans: purchaseChallans); 
     await save(); 
     AppRealtimeCoordinator.instance.notifyAppMutation(
       this,
@@ -1256,7 +1260,7 @@ Future<bool> finalizePurchase({
     }
     
     // Rebuild first, then Save
-    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns); 
+    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns, saleChallans: saleChallans, purchaseChallans: purchaseChallans); 
     await save();
     AppRealtimeCoordinator.instance.notifyAppMutation(
       this,
@@ -1369,7 +1373,7 @@ Future<bool> finalizePurchase({
     }
     
     // Rebuild first, then Save & Silent Push
-    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns); 
+    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns, saleChallans: saleChallans, purchaseChallans: purchaseChallans); 
     await save();
     AppRealtimeCoordinator.instance.notifyAppMutation(
       this,
@@ -1473,7 +1477,7 @@ Future<bool> finalizePurchase({
       String p = l.split(RegExp(r'\d')).first; 
       await PharoahNumberingEngine.updateSeriesCounter(type: "SALE", companyID: activeCompany!.id, usedNumber: l, prefix: p); 
     } 
-    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns); 
+    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns, saleChallans: saleChallans, purchaseChallans: purchaseChallans); 
     await save();
     if (batch.isNotEmpty) {
       AppRealtimeCoordinator.instance.notifyAppMutation(
@@ -1582,7 +1586,7 @@ Future<bool> finalizePurchase({
         );
       }
     }
-    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns); 
+    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns, saleChallans: saleChallans, purchaseChallans: purchaseChallans); 
     await save();
     if (batch.isNotEmpty) {
       AppRealtimeCoordinator.instance.notifyAppMutation(
@@ -1995,7 +1999,7 @@ Future<bool> finalizePurchase({
         persist: false,
       );
     }
-    notifyListeners();
+    rebuildInventory();
 
     if (activeCompany != null) {
       final String compId = activeCompany!.id;
@@ -2146,7 +2150,7 @@ Future<bool> finalizePurchase({
         persist: false,
       );
     }
-    notifyListeners();
+    rebuildInventory();
 
     if (activeCompany != null) {
       final String compId = activeCompany!.id;
@@ -2296,7 +2300,7 @@ Future<bool> finalizePurchase({
     }
 
     // Rebuild first, then Save
-    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns); 
+    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns, saleChallans: saleChallans, purchaseChallans: purchaseChallans); 
     await save();
     AppRealtimeCoordinator.instance.notifyAppMutation(
       this,
@@ -2392,7 +2396,7 @@ Future<bool> finalizePurchase({
     }
 
     // Rebuild first, then Save
-    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns); 
+    InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns, saleChallans: saleChallans, purchaseChallans: purchaseChallans); 
     await save();
     AppRealtimeCoordinator.instance.notifyAppMutation(
       this,
@@ -3610,7 +3614,9 @@ bool registerBatchActivity({
       InventoryLogicCenter.rebuildAllInventory(
         medicines: medicines, batchHistory: batchHistory, 
         purchases: purchases, sales: sales, 
-        saleReturns: saleReturns, purchaseReturns: purchaseReturns
+        saleReturns: saleReturns, purchaseReturns: purchaseReturns,
+        saleChallans: saleChallans,
+        purchaseChallans: purchaseChallans,
       );
       await save();
       AppRealtimeCoordinator.instance.notifyAppMutation(
@@ -3679,7 +3685,9 @@ bool registerBatchActivity({
       InventoryLogicCenter.rebuildAllInventory(
         medicines: medicines, batchHistory: batchHistory, 
         purchases: purchases, sales: sales, 
-        saleReturns: saleReturns, purchaseReturns: purchaseReturns
+        saleReturns: saleReturns, purchaseReturns: purchaseReturns,
+        saleChallans: saleChallans,
+        purchaseChallans: purchaseChallans,
       );
       await save();
       AppRealtimeCoordinator.instance.notifyAppMutation(
@@ -3765,6 +3773,8 @@ bool registerBatchActivity({
       sales: sales,
       saleReturns: saleReturns,
       purchaseReturns: purchaseReturns,
+      saleChallans: saleChallans,
+      purchaseChallans: purchaseChallans,
     );
     AppRealtimeCoordinator.instance.notifyAppMutation(
       this,
@@ -3788,6 +3798,8 @@ bool registerBatchActivity({
         sales: sales,
         saleReturns: saleReturns,
         purchaseReturns: purchaseReturns,
+        saleChallans: saleChallans,
+        purchaseChallans: purchaseChallans,
       );
       if (activeCompany != null) {
         final s = sales[i];
@@ -3875,6 +3887,8 @@ bool registerBatchActivity({
         sales: sales,
         saleReturns: saleReturns,
         purchaseReturns: purchaseReturns,
+        saleChallans: saleChallans,
+        purchaseChallans: purchaseChallans,
       );
       final Future<void> saveDone = save();
 
@@ -4043,7 +4057,7 @@ bool registerBatchActivity({
       final List<String> allLinkedForCloud = {...p.linkedChallanIds, ...revertedPChallanIds}.toList();
       final List<Purchase> purchasesSnapshot = List<Purchase>.from(purchases);
       final List<PurchaseChallan> purchaseChallansSnapshot = List<PurchaseChallan>.from(purchaseChallans);
-      InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns);
+      InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns, saleChallans: saleChallans, purchaseChallans: purchaseChallans);
       final Future<void> saveDone = save();
       if (activeCompany != null) {
         final String compId = activeCompany!.id;
@@ -4240,6 +4254,7 @@ bool registerBatchActivity({
       final String actor = (loggedInStaff?.name ?? "").trim().isNotEmpty ? loggedInStaff!.name.trim() : (activeCompany?.adminUser ?? "APP_USER");
       final auditDetails = "Cancelled Sale Challan ${c.billNo} (UUID: $cId, priorStatus: $priorStatus) by $actor.";
       addLog("CANCEL_SALE_CHALLAN", auditDetails, persist: false);
+      rebuildInventory();
 
       if (activeCompany != null) {
         final t = await WebLiveToken.getOrCreateToken(activeCompany!.id);
@@ -4365,6 +4380,7 @@ bool registerBatchActivity({
       final String actor = (loggedInStaff?.name ?? "").trim().isNotEmpty ? loggedInStaff!.name.trim() : (activeCompany?.adminUser ?? "APP_USER");
       final auditDetails = "Cancelled Purchase Challan ${c.internalNo} (UUID: $cId, priorStatus: $priorStatus) by $actor.";
       addLog("CANCEL_PURCHASE_CHALLAN", auditDetails, persist: false);
+      rebuildInventory();
 
       if (activeCompany != null) {
         final t = await WebLiveToken.getOrCreateToken(activeCompany!.id);
@@ -4624,15 +4640,15 @@ bool registerBatchActivity({
       } else {
         saleChallans.removeWhere((x) => x.id == id || (bNo.isNotEmpty && x.billNo.trim().toUpperCase() == bNo && x.effectiveOriginalFy == cOfy));
       }
+      rebuildInventory();
       save();
-      notifyListeners();
       return true;
     } catch (_) {
       final int before = saleChallans.length;
       saleChallans.removeWhere((c) => c.id == id && c.status != "Billed");
       if (saleChallans.length != before) {
+        rebuildInventory();
         save();
-        notifyListeners();
         return true;
       }
       return false;
@@ -4824,15 +4840,15 @@ bool registerBatchActivity({
           (x.effectiveOriginalFy == cOfy && ((iNo.isNotEmpty && x.internalNo.trim().toUpperCase() == iNo) ||
           (pId.isNotEmpty && bNo.isNotEmpty && x.partyId.trim().toUpperCase() == pId && x.billNo.trim() == bNo))));
       }
+      rebuildInventory();
       save();
-      notifyListeners();
       return true;
     } catch (_) {
       final int before = purchaseChallans.length;
       purchaseChallans.removeWhere((c) => c.id == id && c.status != "Billed");
       if (purchaseChallans.length != before) {
+        rebuildInventory();
         save();
-        notifyListeners();
         return true;
       }
       return false;
@@ -4862,12 +4878,12 @@ bool registerBatchActivity({
         );
       }
       saleReturns.removeWhere((x) => x.id == rId || (bNo.isNotEmpty && x.billNo.trim().toUpperCase() == bNo));
-      InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns);
+      InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns, saleChallans: saleChallans, purchaseChallans: purchaseChallans);
       notifyListeners();
       save().then((_) => loadAllData());
     } catch (_) {
       saleReturns.removeWhere((r) => r.id == id);
-      InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns);
+      InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns, saleChallans: saleChallans, purchaseChallans: purchaseChallans);
       notifyListeners();
       save().then((_) => loadAllData());
     }
@@ -4896,12 +4912,12 @@ bool registerBatchActivity({
         );
       }
       purchaseReturns.removeWhere((x) => x.id == rId || (bNo.isNotEmpty && x.billNo.trim().toUpperCase() == bNo));
-      InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns);
+      InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns, saleChallans: saleChallans, purchaseChallans: purchaseChallans);
       notifyListeners();
       save().then((_) => loadAllData());
     } catch (_) {
       purchaseReturns.removeWhere((r) => r.id == id);
-      InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns);
+      InventoryLogicCenter.rebuildAllInventory(medicines: medicines, batchHistory: batchHistory, purchases: purchases, sales: sales, saleReturns: saleReturns, purchaseReturns: purchaseReturns, saleChallans: saleChallans, purchaseChallans: purchaseChallans);
       notifyListeners();
       save().then((_) => loadAllData());
     }

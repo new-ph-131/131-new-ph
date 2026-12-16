@@ -306,6 +306,8 @@ class FYTransferEngine {
         sourceBatchHistory[medKey] = bList.map((b) => BatchInfo.fromMap(b)).toList();
       }
     });
+    // Build Posted Closing Stock (without Pending Challans) for openingQty carry-forward
+    // so carried-forward Pending Challans never double-deduct/double-add across FYs!
     InventoryLogicCenter.rebuildAllInventory(
       medicines: oldMeds,
       batchHistory: sourceBatchHistory,
@@ -313,6 +315,7 @@ class FYTransferEngine {
       sales: oldSales,
       saleReturns: oldSaleReturns,
       purchaseReturns: oldPurReturns,
+      includePendingChallans: false,
     );
 
     // Preserve unbatched / zero-batch loose positive stock (e.g. 0.5) when item had NO transactions
@@ -487,6 +490,34 @@ class FYTransferEngine {
       return m.toMap();
     }).toList();
 
+    // 6B. Apply carried-forward Pending Challans to targetFY live stock (keeping openingQty == sourceFY Posted Closing)
+    final List<Medicine> liveTargetMeds = correctedMeds
+        .map((m) => Medicine.fromMap(Map<String, dynamic>.from(m)))
+        .toList();
+    final Map<String, List<BatchInfo>> liveTargetBatches = {};
+    correctedBatches.forEach((k, v) {
+      if (v is List) {
+        liveTargetBatches[k] = v
+            .map((b) => BatchInfo.fromMap(Map<String, dynamic>.from(b as Map)))
+            .toList();
+      }
+    });
+    InventoryLogicCenter.rebuildAllInventory(
+      medicines: liveTargetMeds,
+      batchHistory: liveTargetBatches,
+      purchases: const [],
+      sales: const [],
+      saleReturns: const [],
+      purchaseReturns: const [],
+      saleChallans: pendingSaleChallans,
+      purchaseChallans: pendingPurChallans,
+      includePendingChallans: true,
+    );
+    final List<Map<String, dynamic>> finalTargetMeds = liveTargetMeds.map((m) => m.toMap()).toList();
+    final Map<String, dynamic> finalTargetBatches = liveTargetBatches.map(
+      (k, v) => MapEntry(k, v.map((b) => b.toMap()).toList()),
+    );
+
     // 7. RESET NUMBERING SERIES TO START AT #1 FOR NEW FINANCIAL YEAR
     final List<NumberingSeries> oldSeries = (loadJson('series.json') as List?)?.map((e) => NumberingSeries.fromMap(e)).toList() ?? [];
     final List<Map<String, dynamic>> resetSeries = oldSeries.map((s) {
@@ -495,10 +526,10 @@ class FYTransferEngine {
     }).toList();
 
     final Map<String, String> targetFiles = {
-      'meds.json': jsonEncode(correctedMeds),
+      'meds.json': jsonEncode(finalTargetMeds),
       'parts.json': jsonEncode(newParties.map((e) => e.toMap()).toList()),
       'banks.json': jsonEncode(newBanks.map((e) => e.toMap()).toList()),
-      'bats.json': jsonEncode(correctedBatches),
+      'bats.json': jsonEncode(finalTargetBatches),
       'pending_invoices.json': jsonEncode(pendingInvoices),
       's_challan.json': jsonEncode(pendingSaleChallans.map((e) => e.toMap()).toList()),
       'p_challan.json': jsonEncode(pendingPurChallans.map((e) => e.toMap()).toList()),
@@ -820,7 +851,10 @@ class FYTransferEngine {
       }
     });
 
-    // Rebuild Previous Year Inventory first so its closing batch qty is 100% accurate!
+    final List<SaleChallan> prevSaleChallans = (loadMapJson(outPrev, 's_challan.json') as List?)?.map((e) => SaleChallan.fromMap(e)).toList() ?? [];
+    final List<PurchaseChallan> prevPurChallans = (loadMapJson(outPrev, 'p_challan.json') as List?)?.map((e) => PurchaseChallan.fromMap(e)).toList() ?? [];
+
+    // Rebuild Previous Year Posted Closing Stock (excluding Pending Challans) for targetFY openingQty carry-forward
     InventoryLogicCenter.rebuildAllInventory(
       medicines: prevMeds,
       batchHistory: prevBatchHistory,
@@ -828,6 +862,24 @@ class FYTransferEngine {
       sales: prevSales,
       saleReturns: prevSaleReturns,
       purchaseReturns: prevPurReturns,
+      includePendingChallans: false,
+    );
+    final List<Medicine> postedPrevMeds = prevMeds.map((m) => Medicine.fromMap(m.toMap())).toList();
+    final Map<String, List<BatchInfo>> postedPrevBatchHistory = prevBatchHistory.map(
+      (k, v) => MapEntry(k, v.map((b) => BatchInfo.fromMap(b.toMap())).toList()),
+    );
+
+    // Also rebuild prevFY with Pending Challans so outPrev stores accurate Live Stock
+    InventoryLogicCenter.rebuildAllInventory(
+      medicines: prevMeds,
+      batchHistory: prevBatchHistory,
+      purchases: prevPurc,
+      sales: prevSales,
+      saleReturns: prevSaleReturns,
+      purchaseReturns: prevPurReturns,
+      saleChallans: prevSaleChallans,
+      purchaseChallans: prevPurChallans,
+      includePendingChallans: true,
     );
 
     outPrev['meds.json'] = jsonEncode(prevMeds.map((e) => e.toMap()).toList());
@@ -958,8 +1010,8 @@ class FYTransferEngine {
       }
     }
 
-    // 5. Cascade Batch Opening Stock (`openingQty`) into targetFY while preserving targetFY new batches & adjustments!
-    prevBatchHistory.forEach((medKey, prevBatches) {
+    // 5. Cascade Posted Batch Opening Stock (`openingQty`) into targetFY while preserving targetFY new batches & adjustments!
+    postedPrevBatchHistory.forEach((medKey, prevBatches) {
       double negDeficit = 0.0;
       for (final pb in prevBatches) {
         if (pb.qty < 0) {
@@ -1039,14 +1091,14 @@ class FYTransferEngine {
     final Set<String> targetMedKeys = targetMeds.map((m) => m.identityKey).toSet();
     final List<Medicine> updatedMeds = List<Medicine>.from(targetMeds);
     final Map<String, double> prevMedStocks = {for (final m in updatedMeds) m.identityKey: m.stock};
-    for (final pm in prevMeds) {
+    for (final pm in postedPrevMeds) {
       if (!targetMedKeys.contains(pm.identityKey)) {
         final clonedMed = Medicine.fromMap(pm.toMap());
         clonedMed.version = (clonedMed.version < 1 ? 1 : clonedMed.version) + 1;
         clonedMed.updatedAt = nowTs;
         updatedMeds.add(clonedMed);
       }
-      final prevList = prevBatchHistory[pm.identityKey];
+      final prevList = postedPrevBatchHistory[pm.identityKey];
       if (pm.stock > 0 && (prevList == null || prevList.isEmpty)) {
         final targetList = targetBatchHistory.putIfAbsent(pm.identityKey, () => []);
         final int opIdx = targetList.indexWhere((b) => b.batch.trim().toUpperCase() == "OPENING");
@@ -1080,7 +1132,26 @@ class FYTransferEngine {
       }
     }
 
-    // 6. CRITICAL MARG STEP: Rebuild targetFY Live Inventory (`newOpeningQty + targetFY_Purc - targetFY_Sales + Returns`)!
+    // 6A. Carry Forward / Reconcile Pending Challans BEFORE targetFY live stock rebuild
+    final List<SaleChallan> rawTargetSaleChallans = (loadMapJson(outTarget, 's_challan.json') as List?)?.map((e) => SaleChallan.fromMap(e)).toList() ?? [];
+    final List<SaleChallan> targetSaleChallans = reconcileCarryForwardSaleChallans(
+      prevChallans: prevSaleChallans,
+      targetChallans: rawTargetSaleChallans,
+      isDeletedInTarget: isSaleChallanDeletedInTarget,
+      prevFY: prevFY,
+      targetFY: targetFY,
+    );
+
+    final List<PurchaseChallan> rawTargetPurChallans = (loadMapJson(outTarget, 'p_challan.json') as List?)?.map((e) => PurchaseChallan.fromMap(e)).toList() ?? [];
+    final List<PurchaseChallan> targetPurChallans = reconcileCarryForwardPurchaseChallans(
+      prevChallans: prevPurChallans,
+      targetChallans: rawTargetPurChallans,
+      isDeletedInTarget: isPurchaseChallanDeletedInTarget,
+      prevFY: prevFY,
+      targetFY: targetFY,
+    );
+
+    // 6B. CRITICAL MARG STEP: Rebuild targetFY Live Inventory (`newOpeningQty + targetFY_Purc - targetFY_Sales + Returns + Pending Challans`)!
     InventoryLogicCenter.rebuildAllInventory(
       medicines: updatedMeds,
       batchHistory: targetBatchHistory,
@@ -1088,6 +1159,9 @@ class FYTransferEngine {
       sales: targetSales,
       saleReturns: targetSaleReturns,
       purchaseReturns: targetPurReturns,
+      saleChallans: targetSaleChallans,
+      purchaseChallans: targetPurChallans,
+      includePendingChallans: true,
     );
 
     // Bump version & updatedAt on medicines whose calculated stock changed after carry-forward cascade
@@ -1099,31 +1173,11 @@ class FYTransferEngine {
       }
     }
 
-    // 7. Update Pending Invoices & Carry Forward any newly added Pending Challans
+    // 7. Update Pending Invoices
     final List<Map<String, dynamic>> pendingInvoices = buildPendingInvoices(
       sales: prevSales,
       purchases: prevPurc,
       vouchers: prevVouc,
-    );
-
-    final List<SaleChallan> prevSaleChallans = (loadMapJson(outPrev, 's_challan.json') as List?)?.map((e) => SaleChallan.fromMap(e)).toList() ?? [];
-    final List<SaleChallan> rawTargetSaleChallans = (loadMapJson(outTarget, 's_challan.json') as List?)?.map((e) => SaleChallan.fromMap(e)).toList() ?? [];
-    final List<SaleChallan> targetSaleChallans = reconcileCarryForwardSaleChallans(
-      prevChallans: prevSaleChallans,
-      targetChallans: rawTargetSaleChallans,
-      isDeletedInTarget: isSaleChallanDeletedInTarget,
-      prevFY: prevFY,
-      targetFY: targetFY,
-    );
-
-    final List<PurchaseChallan> prevPurChallans = (loadMapJson(outPrev, 'p_challan.json') as List?)?.map((e) => PurchaseChallan.fromMap(e)).toList() ?? [];
-    final List<PurchaseChallan> rawTargetPurChallans = (loadMapJson(outTarget, 'p_challan.json') as List?)?.map((e) => PurchaseChallan.fromMap(e)).toList() ?? [];
-    final List<PurchaseChallan> targetPurChallans = reconcileCarryForwardPurchaseChallans(
-      prevChallans: prevPurChallans,
-      targetChallans: rawTargetPurChallans,
-      isDeletedInTarget: isPurchaseChallanDeletedInTarget,
-      prevFY: prevFY,
-      targetFY: targetFY,
     );
 
     // Delta merge static master lists (Routes, Companies, Salts)

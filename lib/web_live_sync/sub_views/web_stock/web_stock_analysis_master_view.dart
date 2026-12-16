@@ -1,4 +1,5 @@
 import 'package:pharoah_erp/expiry_master.dart';
+import 'package:pharoah_erp/inventory_logic_center.dart';
 // Responsive layout updated for #PH-REV-742
 // FILE: lib/web_live_sync/sub_views/web_stock/web_stock_analysis_master_view.dart
 
@@ -38,7 +39,8 @@ class _WebStockAnalysisMasterViewState extends State<WebStockAnalysisMasterView>
 
   String _searchQuery = "";
   String _selectedCompany = "ALL"; // "ALL" or specific company name/id
-  String _activeFilter = "ALL"; // ALL, IN_STOCK, ZERO_STOCK, LOW_STOCK, HIKE_ALERT, EXPIRING
+  String _activeFilter = "ALL"; // ALL, IN_STOCK, ZERO_STOCK, LOW_STOCK, IN_CHALLAN, HIKE_ALERT, EXPIRING
+  Map<String, ({double pendingInQty, double pendingOutQty, int pendingInCount, int pendingOutCount})> _challanImpactMap = const {};
 
   StockColumnId _sortColumn = StockColumnId.name;
   bool _isAscending = true;
@@ -89,7 +91,8 @@ class _WebStockAnalysisMasterViewState extends State<WebStockAnalysisMasterView>
       StockColumnId.drugForm: StockColumnDef(id: StockColumnId.drugForm, title: "FORM", width: 75),
       StockColumnId.rackNo: StockColumnDef(id: StockColumnId.rackNo, title: "RACK", width: 75),
       StockColumnId.gst: StockColumnDef(id: StockColumnId.gst, title: "GST%", width: 65, isNumeric: true),
-      StockColumnId.currentStock: StockColumnDef(id: StockColumnId.currentStock, title: "STOCK", width: 90, isNumeric: true),
+      StockColumnId.currentStock: StockColumnDef(id: StockColumnId.currentStock, title: "STOCK", width: 95, isNumeric: true),
+      StockColumnId.challanNet: StockColumnDef(id: StockColumnId.challanNet, title: "CHALLAN NET", width: 125, isNumeric: true),
       StockColumnId.purRate: StockColumnDef(id: StockColumnId.purRate, title: "PUR. RATE", width: 100, isNumeric: true),
       StockColumnId.mrp: StockColumnDef(id: StockColumnId.mrp, title: "MRP", width: 95, isNumeric: true),
       StockColumnId.purValuation: StockColumnDef(id: StockColumnId.purValuation, title: "PUR. VAL", width: 110, isNumeric: true),
@@ -220,6 +223,15 @@ class _WebStockAnalysisMasterViewState extends State<WebStockAnalysisMasterView>
       }
     }
 
+    final challanImpactMap = InventoryLogicCenter.summarizePendingChallanImpact(
+      medicines: webPh.medicines,
+      saleChallans: webPh.saleChallans,
+      purchaseChallans: webPh.purchaseChallans,
+      sales: webPh.sales,
+      purchases: webPh.purchases,
+    );
+    _challanImpactMap = challanImpactMap;
+
     // 2. Filter Medicines
     final filteredList = webPh.medicines.where((m) {
       // Search filter
@@ -251,6 +263,10 @@ class _WebStockAnalysisMasterViewState extends State<WebStockAnalysisMasterView>
       if (_activeFilter == "HIKE_ALERT") {
         if (!_hasPriceHike(webPh, m)) return false;
       }
+      if (_activeFilter == "IN_CHALLAN") {
+        final imp = challanImpactMap[m.identityKey];
+        if (imp == null || (imp.pendingInCount == 0 && imp.pendingOutCount == 0)) return false;
+      }
       if (_activeFilter == "EXPIRING") {
         final exp = _getNearestExpiry(webPh, m);
         if (exp == "-") return false;
@@ -274,6 +290,13 @@ class _WebStockAnalysisMasterViewState extends State<WebStockAnalysisMasterView>
           break;
         case StockColumnId.currentStock:
           cmp = a.stock.compareTo(b.stock);
+          break;
+        case StockColumnId.challanNet:
+          final impA = challanImpactMap[a.identityKey];
+          final impB = challanImpactMap[b.identityKey];
+          final netA = (impA?.pendingInQty ?? 0.0) - (impA?.pendingOutQty ?? 0.0);
+          final netB = (impB?.pendingInQty ?? 0.0) - (impB?.pendingOutQty ?? 0.0);
+          cmp = netA.compareTo(netB);
           break;
         case StockColumnId.purRate:
           cmp = a.purRate.compareTo(b.purRate);
@@ -346,6 +369,8 @@ class _WebStockAnalysisMasterViewState extends State<WebStockAnalysisMasterView>
                   _filterChip("ZERO_STOCK", "Zero Stock (=0)"),
                   const SizedBox(width: 6),
                   _filterChip("LOW_STOCK", "Low Stock (<= Reorder)"),
+                  const SizedBox(width: 6),
+                  _filterChip("IN_CHALLAN", "In Challan (${challanImpactMap.length})"),
                   const SizedBox(width: 6),
                   _filterChip("HIKE_ALERT", "Price Hike Alert 🔺"),
                   const SizedBox(width: 6),
@@ -1084,10 +1109,84 @@ class _WebStockAnalysisMasterViewState extends State<WebStockAnalysisMasterView>
         } else if (m.reorderLevel > 0 && m.stock <= m.reorderLevel) {
           sColor = Colors.amberAccent;
         }
+        final imp = _challanImpactMap[m.identityKey];
+        final bool hasPending = imp != null && (imp.pendingInQty > 0 || imp.pendingOutQty > 0);
         return _cellContainer(
           width,
-          Text("${formatQty(m.stock)} Qty", style: TextStyle(color: sColor, fontSize: 11.5, fontWeight: FontWeight.bold)),
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text("${formatQty(m.stock)} Qty", style: TextStyle(color: sColor, fontSize: 11.5, fontWeight: FontWeight.bold)),
+              if (hasPending)
+                Text(
+                  [
+                    if (imp.pendingOutQty > 0) "-${formatQty(imp.pendingOutQty)} Ch",
+                    if (imp.pendingInQty > 0) "+${formatQty(imp.pendingInQty)} Ch",
+                  ].join(" / "),
+                  style: const TextStyle(color: Color(0xFFFBBF24), fontSize: 8.5, fontWeight: FontWeight.w600),
+                  overflow: TextOverflow.ellipsis,
+                ),
+            ],
+          ),
           isRight: true,
+        );
+
+      case StockColumnId.challanNet:
+        final imp = _challanImpactMap[m.identityKey];
+        if (imp == null || (imp.pendingInQty == 0 && imp.pendingOutQty == 0)) {
+          return _cellContainer(
+            width,
+            const Text("-", style: TextStyle(color: Colors.white30, fontSize: 10.5)),
+            isRight: true,
+          );
+        }
+        return InkWell(
+          onTap: () {
+            showDialog(
+              context: context,
+              builder: (c) => StockMovementLedgerModal(
+                medicine: m,
+                companyName: cName,
+                initialTab: "CHALLANS",
+              ),
+            );
+          },
+          child: _cellContainer(
+            width,
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                if (imp.pendingOutQty > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFBBF24).withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      "Out -${formatQty(imp.pendingOutQty)}",
+                      style: const TextStyle(color: Color(0xFFFBBF24), fontSize: 9.5, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                if (imp.pendingInQty > 0) ...[
+                  if (imp.pendingOutQty > 0) const SizedBox(width: 4),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2DD4BF).withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      "In +${formatQty(imp.pendingInQty)}",
+                      style: const TextStyle(color: Color(0xFF2DD4BF), fontSize: 9.5, fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+            isRight: true,
+          ),
         );
 
       case StockColumnId.purRate:

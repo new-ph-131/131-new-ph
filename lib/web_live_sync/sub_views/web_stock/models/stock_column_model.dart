@@ -10,6 +10,7 @@ enum StockColumnId {
   rackNo,
   gst,
   currentStock,
+  challanNet,
   purRate,
   mrp,
   purValuation,

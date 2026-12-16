@@ -1,6 +1,6 @@
 // FILE: lib/web_live_sync/web_inventory_logic_center.dart
 
-import '../../inventory_logic_center.dart';
+import '../inventory_logic_center.dart';
 import 'web_models.dart';
 
 class WebInventoryLogicCenter {
@@ -16,7 +16,7 @@ class WebInventoryLogicCenter {
   }
 
   /// Web Full Inventory Rebuild Engine
-  /// Formula: Batch Qty = Opening + Adjustments + Purchases - Sales + Sellable Returns - Debit Notes
+  /// Formula: Batch Qty = Opening + Adjustments + Purchases - Sales + Sellable Returns - Debit Notes + Pending Pur Challan - Pending Sale Challan
   static void rebuildWebInventory({
     required List<Medicine> medicines,
     required Map<String, List<BatchInfo>> batchHistory,
@@ -24,6 +24,9 @@ class WebInventoryLogicCenter {
     required List<Sale> sales,
     required List<SaleReturn> saleReturns,
     required List<PurchaseReturn> purchaseReturns,
+    List<SaleChallan> saleChallans = const [],
+    List<PurchaseChallan> purchaseChallans = const [],
+    bool includePendingChallans = true,
   }) {
     InventoryLogicCenter.rebuildAllInventory(
       medicines: medicines,
@@ -32,6 +35,9 @@ class WebInventoryLogicCenter {
       sales: sales,
       saleReturns: saleReturns,
       purchaseReturns: purchaseReturns,
+      saleChallans: saleChallans,
+      purchaseChallans: purchaseChallans,
+      includePendingChallans: includePendingChallans,
     );
   }
 }

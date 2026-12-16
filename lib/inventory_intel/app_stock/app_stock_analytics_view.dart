@@ -1,6 +1,7 @@
 // FILE: lib/inventory_intel/app_stock/app_stock_analytics_view.dart
 import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart';
+import 'package:pharoah_erp/inventory_logic_center.dart';
 import 'package:pharoah_erp/models.dart';
 import 'package:pharoah_erp/pharoah_manager.dart';
 import 'package:pharoah_erp/web_live_sync/sub_views/web_stock/models/stock_column_model.dart';
@@ -25,7 +26,8 @@ class _AppStockAnalyticsViewState extends State<AppStockAnalyticsView> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _searchQuery = "";
   String _selectedCompany = "ALL";
-  String _activeFilter = "ALL"; // ALL, IN_STOCK, ZERO_STOCK, LOW_STOCK, HIKE_ALERT, EXPIRING
+  String _activeFilter = "ALL"; // ALL, IN_STOCK, ZERO_STOCK, LOW_STOCK, IN_CHALLAN, HIKE_ALERT, EXPIRING
+  Map<String, ({double pendingInQty, double pendingOutQty, int pendingInCount, int pendingOutCount})> _challanImpactMap = const {};
 
   bool _isSheetMode = false; // false = Mobile Smart Cards (Default), true = Marg Excel Sheet
   StockColumnId _sortColumn = StockColumnId.name;
@@ -73,7 +75,8 @@ class _AppStockAnalyticsViewState extends State<AppStockAnalyticsView> {
       StockColumnId.drugForm: StockColumnDef(id: StockColumnId.drugForm, title: "FORM", width: 70),
       StockColumnId.rackNo: StockColumnDef(id: StockColumnId.rackNo, title: "RACK", width: 70),
       StockColumnId.gst: StockColumnDef(id: StockColumnId.gst, title: "GST%", width: 58, isNumeric: true),
-      StockColumnId.currentStock: StockColumnDef(id: StockColumnId.currentStock, title: "STOCK", width: 85, isNumeric: true),
+      StockColumnId.currentStock: StockColumnDef(id: StockColumnId.currentStock, title: "STOCK", width: 88, isNumeric: true),
+      StockColumnId.challanNet: StockColumnDef(id: StockColumnId.challanNet, title: "CHALLAN", width: 105, isNumeric: true),
       StockColumnId.purRate: StockColumnDef(id: StockColumnId.purRate, title: "PUR RATE", width: 90, isNumeric: true),
       StockColumnId.mrp: StockColumnDef(id: StockColumnId.mrp, title: "MRP", width: 85, isNumeric: true),
       StockColumnId.purValuation: StockColumnDef(id: StockColumnId.purValuation, title: "PUR VAL", width: 100, isNumeric: true),
@@ -122,6 +125,15 @@ class _AppStockAnalyticsViewState extends State<AppStockAnalyticsView> {
       }
     }
 
+    final challanImpactMap = InventoryLogicCenter.summarizePendingChallanImpact(
+      medicines: ph.medicines,
+      saleChallans: ph.saleChallans,
+      purchaseChallans: ph.purchaseChallans,
+      sales: ph.sales,
+      purchases: ph.purchases,
+    );
+    _challanImpactMap = challanImpactMap;
+
     // 2. Filter Medicines
     final filteredList = ph.medicines.where((m) {
       if (_searchQuery.isNotEmpty) {
@@ -150,6 +162,10 @@ class _AppStockAnalyticsViewState extends State<AppStockAnalyticsView> {
       if (_activeFilter == "HIKE_ALERT") {
         if (!AppStockAnalyticsEngine.hasPriceHike(ph, m)) return false;
       }
+      if (_activeFilter == "IN_CHALLAN") {
+        final imp = challanImpactMap[m.identityKey];
+        if (imp == null || (imp.pendingInCount == 0 && imp.pendingOutCount == 0)) return false;
+      }
       if (_activeFilter == "EXPIRING") {
         if (!AppStockAnalyticsEngine.isExpiringSoon(ph, m, days: 90)) return false;
       }
@@ -173,6 +189,13 @@ class _AppStockAnalyticsViewState extends State<AppStockAnalyticsView> {
           break;
         case StockColumnId.currentStock:
           cmp = a.stock.compareTo(b.stock);
+          break;
+        case StockColumnId.challanNet:
+          final impA = challanImpactMap[a.identityKey];
+          final impB = challanImpactMap[b.identityKey];
+          final netA = (impA?.pendingInQty ?? 0.0) - (impA?.pendingOutQty ?? 0.0);
+          final netB = (impB?.pendingInQty ?? 0.0) - (impB?.pendingOutQty ?? 0.0);
+          cmp = netA.compareTo(netB);
           break;
         case StockColumnId.purRate:
           cmp = a.purRate.compareTo(b.purRate);
@@ -423,6 +446,8 @@ class _AppStockAnalyticsViewState extends State<AppStockAnalyticsView> {
                       const SizedBox(width: 6),
                       _filterChip("LOW_STOCK", "Low Stock"),
                       const SizedBox(width: 6),
+                      _filterChip("IN_CHALLAN", "In Challan (${challanImpactMap.length})"),
+                      const SizedBox(width: 6),
                       _filterChip("HIKE_ALERT", "Rate Hike"),
                       const SizedBox(width: 6),
                       _filterChip("EXPIRING", "Expiring <90d"),
@@ -553,6 +578,22 @@ class _AppStockAnalyticsViewState extends State<AppStockAnalyticsView> {
                                       fg: MargStockTheme.stockLow,
                                       bg: MargStockTheme.stockLowBg,
                                     ),
+                                  if (_challanImpactMap[m.identityKey] != null) ...[
+                                    if (_challanImpactMap[m.identityKey]!.pendingOutQty > 0)
+                                      MargStockTheme.badge(
+                                        label: "Challan Out: -${formatQty(_challanImpactMap[m.identityKey]!.pendingOutQty)}",
+                                        fg: const Color(0xFFB45309),
+                                        bg: const Color(0xFFFEF3C7),
+                                        icon: Icons.local_shipping_outlined,
+                                      ),
+                                    if (_challanImpactMap[m.identityKey]!.pendingInQty > 0)
+                                      MargStockTheme.badge(
+                                        label: "Challan In: +${formatQty(_challanImpactMap[m.identityKey]!.pendingInQty)}",
+                                        fg: const Color(0xFF0F766E),
+                                        bg: const Color(0xFFCCFBF1),
+                                        icon: Icons.local_shipping_outlined,
+                                      ),
+                                  ],
                                 ],
                               ),
                             ],
@@ -882,6 +923,41 @@ class _AppStockAnalyticsViewState extends State<AppStockAnalyticsView> {
           width,
           Text(formatQty(m.stock), style: MargStockTheme.tabularNum.copyWith(color: sColor, fontSize: 11.5)),
           isRight: true,
+        );
+      case StockColumnId.challanNet:
+        final imp = _challanImpactMap[m.identityKey];
+        if (imp == null || (imp.pendingInQty == 0 && imp.pendingOutQty == 0)) {
+          return _cellBox(width, const Text("-", style: TextStyle(color: MargStockTheme.textMuted, fontSize: 10.5)), isRight: true);
+        }
+        final parts = <String>[
+          if (imp.pendingOutQty > 0) "-${formatQty(imp.pendingOutQty)}",
+          if (imp.pendingInQty > 0) "+${formatQty(imp.pendingInQty)}",
+        ];
+        return InkWell(
+          onTap: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AppStockMovementSheet(
+                  medicine: m,
+                  companyName: cName,
+                  initialTab: "CHALLANS",
+                ),
+              ),
+            );
+          },
+          child: _cellBox(
+            width,
+            Text(
+              parts.join("/"),
+              style: MargStockTheme.tabularNum.copyWith(
+                color: imp.pendingOutQty > imp.pendingInQty ? const Color(0xFFB45309) : const Color(0xFF0F766E),
+                fontSize: 10.5,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+            isRight: true,
+          ),
         );
       case StockColumnId.purRate:
         return _cellBox(width, Text("₹${m.purRate.toStringAsFixed(2)}", style: MargStockTheme.tabularNum.copyWith(fontSize: 10.5)), isRight: true);

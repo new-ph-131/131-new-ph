@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
 import 'package:pharoah_erp/app_date_logic.dart';
+import 'package:pharoah_erp/logic/challan_passbook_helper.dart';
 import 'package:pharoah_erp/pharoah_manager.dart';
 import 'package:pharoah_erp/models.dart';
 import 'package:pharoah_erp/bill_view_only.dart'; 
@@ -76,22 +77,38 @@ class ItemLedgerDetailView extends StatefulWidget {
 
 class _ItemLedgerDetailViewState extends State<ItemLedgerDetailView> {
   String selectedBatch = "ALL";
+  bool _groupPendingChallans = true;
 
   @override Widget build(BuildContext context) {
     final ph = Provider.of<PharoahManager>(context);
+    final med = ph.medicines.firstWhere(
+      (m) =>
+          (widget.medicine.identityKey.isNotEmpty && m.identityKey == widget.medicine.identityKey) ||
+          m.id == widget.medicine.id,
+      orElse: () => widget.medicine,
+    );
     List<Map<String, dynamic>> history = [];
     Map<String, double> batchStockMap = {};
 
+    final challanSummary = ChallanPassbookHelper.analyzeForMedicine(
+      medicine: med,
+      saleChallans: ph.saleChallans,
+      purchaseChallans: ph.purchaseChallans,
+      sales: ph.sales,
+      purchases: ph.purchases,
+    );
+
     bool matchesMed(String mId, [String mName = '']) =>
-        mId == widget.medicine.id ||
-        (widget.medicine.identityKey.isNotEmpty && mId == widget.medicine.identityKey) ||
+        mId == med.id ||
+        (med.systemId.isNotEmpty && mId == med.systemId) ||
+        (med.identityKey.isNotEmpty && mId == med.identityKey) ||
         (mName.trim().isNotEmpty &&
-            widget.medicine.name.trim().isNotEmpty &&
-            mName.trim().toUpperCase() == widget.medicine.name.trim().toUpperCase());
+            med.name.trim().isNotEmpty &&
+            mName.trim().toUpperCase() == med.name.trim().toUpperCase());
     String bLabel(String raw) => raw.trim().isEmpty ? "NO BATCH" : raw.trim().toUpperCase();
 
     // 0. Seed Batch Opening Stock + Manual Adjustments so batch totals match ON HAND
-    for (var b in (ph.batchHistory[widget.medicine.identityKey] ?? [])) {
+    for (var b in (ph.batchHistory[med.identityKey] ?? [])) {
       final bKey = bLabel(b.batch);
       batchStockMap[bKey] = (batchStockMap[bKey] ?? 0) + b.openingQty + b.adjustmentQty;
       if (b.openingQty != 0) {
@@ -165,6 +182,46 @@ class _ItemLedgerDetailViewState extends State<ItemLedgerDetailView> {
       }
     }
 
+    // 5. Tag billed invoices & seed Pending Challans into batchStockMap + timeline
+    for (final h in history) {
+      if (h['type'] == 'PUR' && h['bill'] is Purchase) {
+        final tag = challanSummary.billToChallanTag["PUR:${(h['bill'] as Purchase).id.trim()}"] ?? "";
+        if (tag.isNotEmpty) h['type'] = "PUR ($tag)";
+      } else if (h['type'] == 'SALE' && h['bill'] is Sale) {
+        final tag = challanSummary.billToChallanTag["SALE:${(h['bill'] as Sale).id.trim()}"] ?? "";
+        if (tag.isNotEmpty) h['type'] = "SALE ($tag)";
+      }
+    }
+
+    for (final pe in challanSummary.pendingEntries) {
+      final bKey = pe.batch.trim().isEmpty ? "NO BATCH" : pe.batch.trim().toUpperCase();
+      batchStockMap[bKey] = (batchStockMap[bKey] ?? 0) + (pe.isSale ? -pe.qty : pe.qty);
+    }
+
+    for (final cr in challanSummary.buildTimelineChallanRows(
+      groupByParty: _groupPendingChallans,
+      isDark: false,
+    )) {
+      final bKey = cr['batch'].toString().trim().isEmpty
+          ? "NO BATCH"
+          : cr['batch'].toString().trim().toUpperCase();
+      final bool isSale = (cr['outQty'] as double) > 0;
+      history.add({
+        'date': cr['date'],
+        'type': cr['isGroupedChallan'] == true
+            ? (isSale ? 'CHALLAN OUT (GRP)' : 'CHALLAN IN (GRP)')
+            : (isSale ? 'CHALLAN OUT' : 'CHALLAN IN'),
+        'qty': isSale ? (cr['outQty'] as double) : (cr['inQty'] as double),
+        'party': "${cr['party']} (${cr['docNo']})",
+        'bill': null,
+        'batch': bKey,
+        'isIn': !isSale,
+        'isChallan': true,
+        'groupEntries': cr['groupEntries'],
+        'isGroupedChallan': cr['isGroupedChallan'] == true,
+      });
+    }
+
     history.sort((a, b) {
       final int cmp = (b['date'] as DateTime).compareTo(a['date'] as DateTime);
       if (cmp != 0) return cmp;
@@ -176,9 +233,54 @@ class _ItemLedgerDetailViewState extends State<ItemLedgerDetailView> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF5F6F9),
-      appBar: AppBar(title: Text(widget.medicine.name), backgroundColor: Colors.teal.shade800, foregroundColor: Colors.white),
+      appBar: AppBar(title: Text(med.name), backgroundColor: Colors.teal.shade800, foregroundColor: Colors.white),
       body: Column(children: [
-        Container(padding: const EdgeInsets.all(20), decoration: const BoxDecoration(color: Colors.white, borderRadius: BorderRadius.only(bottomLeft: Radius.circular(20), bottomRight: Radius.circular(20))), child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [_sumCol("ON HAND", widget.medicine.stock, Colors.blue.shade900)])),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.only(bottomLeft: Radius.circular(20), bottomRight: Radius.circular(20)),
+          ),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _sumCol("ON HAND (LIVE)", med.stock, Colors.blue.shade900),
+                  if (challanSummary.pendingOutQty > 0)
+                    _sumCol("PENDING OUT", challanSummary.pendingOutQty, Colors.orange.shade800),
+                  if (challanSummary.pendingInQty > 0)
+                    _sumCol("PENDING IN", challanSummary.pendingInQty, Colors.teal.shade700),
+                ],
+              ),
+              if (challanSummary.totalAllRows > 0) ...[
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => _showAllChallansSheet(context, challanSummary),
+                      icon: const Icon(Icons.local_shipping_outlined, size: 16),
+                      label: Text(
+                        "View All Challans (${challanSummary.totalAllRows})",
+                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    if (challanSummary.pendingEntries.length > 3)
+                      TextButton.icon(
+                        onPressed: () => setState(() => _groupPendingChallans = !_groupPendingChallans),
+                        icon: Icon(_groupPendingChallans ? Icons.layers : Icons.view_list, size: 16),
+                        label: Text(
+                          _groupPendingChallans ? "Grouped" : "Ungrouped",
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
         
         SizedBox(height: 65, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), children: [ChoiceChip(label: const Text("ALL BATCHES"), selected: selectedBatch == "ALL", onSelected: (v)=>setState(()=>selectedBatch="ALL")), ...batchStockMap.entries.map((e) => Padding(padding: const EdgeInsets.only(left: 8), child: ChoiceChip(label: Text("${e.key} (${formatQty(e.value)})"), selected: selectedBatch == e.key, onSelected: (v) => setState(() => selectedBatch = e.key)))).toList()])),
         
@@ -188,10 +290,33 @@ class _ItemLedgerDetailViewState extends State<ItemLedgerDetailView> {
               bool isBrk = h['isBreakage'] == true;
               return Card(child: ListTile(
                 onTap: () {
+                   if (h['isGroupedChallan'] == true && h['groupEntries'] is List<ChallanPassbookEntry>) {
+                     final entries = h['groupEntries'] as List<ChallanPassbookEntry>;
+                     showDialog(
+                       context: context,
+                       builder: (dc) => AlertDialog(
+                         title: Text(h['party'].toString(), style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                         content: SizedBox(
+                           width: double.maxFinite,
+                           child: ListView(
+                             shrinkWrap: true,
+                             children: entries.map((e) => ListTile(
+                               dense: true,
+                               title: Text(e.docNo),
+                               subtitle: Text("${DateFormat('dd/MM/yy').format(e.date)} • Batch: ${e.batch}"),
+                               trailing: Text("${e.isSale ? '-' : '+'}${formatQty(e.qty)}"),
+                             )).toList(),
+                           ),
+                         ),
+                         actions: [TextButton(onPressed: () => Navigator.pop(dc), child: const Text("Close"))],
+                       ),
+                     );
+                     return;
+                   }
                    // Deep Linking logic according to type
-                   if (h['type'] == 'SALE') {
+                   if (h['type'].toString().startsWith('SALE')) {
                      Navigator.push(context, MaterialPageRoute(builder: (c) => BillViewOnly(sale: h['bill'], party: ph.parties.firstWhere((p)=>p.name == h['party'], orElse: ()=>Party(id:'0', name:h['party'])))));
-                   } else if (h['type'] == 'PUR') {
+                   } else if (h['type'].toString().startsWith('PUR')) {
                      Navigator.push(context, MaterialPageRoute(builder: (c) => PurchaseViewOnly(purchase: h['bill'])));
                    } else if (h['type'].startsWith('SR')) {
                      Navigator.push(context, MaterialPageRoute(builder: (c) => SaleReturnView(existingRecord: h['bill'], isReadOnly: true)));
@@ -212,5 +337,76 @@ class _ItemLedgerDetailViewState extends State<ItemLedgerDetailView> {
       ]),
     );
   }
+  void _showAllChallansSheet(BuildContext context, ChallanPassbookSummary summary) {
+    String statusFilter = "ALL";
+    int limit = 25;
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (sc) => StatefulBuilder(
+        builder: (ctx, setSheet) {
+          final scoped = summary.allEntries.where((e) => statusFilter == "ALL" || e.status == statusFilter).toList();
+          final visible = scoped.take(limit).toList();
+          final hasMore = scoped.length > visible.length;
+          return SizedBox(
+            height: MediaQuery.of(context).size.height * 0.78,
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      Text("Challan History (${scoped.length})", style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                      const Spacer(),
+                      IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.pop(sc)),
+                    ],
+                  ),
+                ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: ["ALL", "Pending", "Billed", "Cancelled"].map((st) => Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text(st, style: const TextStyle(fontSize: 11)),
+                        selected: statusFilter == st,
+                        onSelected: (_) => setSheet(() { statusFilter = st; limit = 25; }),
+                      ),
+                    )).toList(),
+                  ),
+                ),
+                const Divider(),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: visible.length + (hasMore ? 1 : 0),
+                    itemBuilder: (_, idx) {
+                      if (idx == visible.length) {
+                        return Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: OutlinedButton(
+                            onPressed: () => setSheet(() => limit += 25),
+                            child: Text("Load 25 More (${visible.length}/${scoped.length})"),
+                          ),
+                        );
+                      }
+                      final e = visible[idx];
+                      return ListTile(
+                        dense: true,
+                        title: Text("${e.docNo} • ${e.partyName}", style: const TextStyle(fontWeight: FontWeight.bold)),
+                        subtitle: Text("${DateFormat('dd/MM/yy').format(e.date)} • ${e.status}${e.billedRef.isNotEmpty ? ' -> ${e.billedRef}' : ''}"),
+                        trailing: Text("${e.isSale ? '-' : '+'}${formatQty(e.qty)}", style: TextStyle(fontWeight: FontWeight.bold, color: e.isSale ? Colors.orange.shade800 : Colors.green.shade700)),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   Widget _sumCol(String t, double v, Color c) => Column(children: [Text(t, style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold)), Text(formatQty(v), style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: c))]);
 }

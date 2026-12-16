@@ -421,6 +421,8 @@ class AppSyncEngine {
                 sales: ph.sales,
                 saleReturns: ph.saleReturns,
                 purchaseReturns: ph.purchaseReturns,
+                saleChallans: ph.saleChallans,
+                purchaseChallans: ph.purchaseChallans,
               );
               if (hasChanges &&
                   ph.activeCompany != null &&

@@ -240,7 +240,169 @@ class InventoryLogicCenter {
     return grandTotal;
   }
 
-  /// 2. THE GREAT INVENTORY REBUILD (CN/DN Impact Integrated with Loose Stock & All 4 Batch/Expiry Configs)
+  static Set<String> collectBilledSaleChallanIds(List<Sale> sales) {
+    final Set<String> ids = {};
+    for (final s in sales) {
+      if (s.isDeleted == 1 || s.status.trim().toUpperCase() == "CANCELLED") continue;
+      for (final cid in s.linkedChallanIds) {
+        final clean = cid.trim();
+        if (clean.isNotEmpty) ids.add(clean);
+      }
+      for (final it in s.items) {
+        final clean = it.sourceChallanId.trim();
+        if (clean.isNotEmpty) ids.add(clean);
+      }
+    }
+    return ids;
+  }
+
+  static Set<String> collectBilledPurchaseChallanIds(List<Purchase> purchases) {
+    final Set<String> ids = {};
+    for (final p in purchases) {
+      if (p.isDeleted == 1) continue;
+      for (final cid in p.linkedChallanIds) {
+        final clean = cid.trim();
+        if (clean.isNotEmpty) ids.add(clean);
+      }
+      for (final it in p.items) {
+        final clean = it.sourceChallanId.trim();
+        if (clean.isNotEmpty) ids.add(clean);
+      }
+    }
+    return ids;
+  }
+
+  static bool isPendingStockActiveSaleChallan(
+    SaleChallan c, {
+    Set<String> billedIds = const {},
+  }) {
+    if (c.isDeleted == 1) return false;
+    if (c.status.trim().toUpperCase() != "PENDING") return false;
+    if (c.billedInFy.trim().isNotEmpty ||
+        c.billedInvoiceId.trim().isNotEmpty ||
+        c.billedInvoiceNo.trim().isNotEmpty) {
+      return false;
+    }
+    if (c.id.trim().isNotEmpty && billedIds.contains(c.id.trim())) return false;
+    return true;
+  }
+
+  static bool isPendingStockActivePurchaseChallan(
+    PurchaseChallan c, {
+    Set<String> billedIds = const {},
+  }) {
+    if (c.isDeleted == 1) return false;
+    if (c.status.trim().toUpperCase() != "PENDING") return false;
+    if (c.billedInFy.trim().isNotEmpty ||
+        c.billedInvoiceId.trim().isNotEmpty ||
+        c.billedInvoiceNo.trim().isNotEmpty) {
+      return false;
+    }
+    if (c.id.trim().isNotEmpty && billedIds.contains(c.id.trim())) return false;
+    return true;
+  }
+
+  static bool isBilledSaleChallan(
+    SaleChallan c, {
+    Set<String> billedIds = const {},
+  }) {
+    if (c.isDeleted == 1) return false;
+    final st = c.status.trim().toUpperCase();
+    if (st == "CANCELLED") return false;
+    return st == "BILLED" ||
+        c.billedInFy.trim().isNotEmpty ||
+        c.billedInvoiceId.trim().isNotEmpty ||
+        c.billedInvoiceNo.trim().isNotEmpty ||
+        (c.id.trim().isNotEmpty && billedIds.contains(c.id.trim()));
+  }
+
+  static bool isBilledPurchaseChallan(
+    PurchaseChallan c, {
+    Set<String> billedIds = const {},
+  }) {
+    if (c.isDeleted == 1) return false;
+    final st = c.status.trim().toUpperCase();
+    if (st == "CANCELLED") return false;
+    return st == "BILLED" ||
+        c.billedInFy.trim().isNotEmpty ||
+        c.billedInvoiceId.trim().isNotEmpty ||
+        c.billedInvoiceNo.trim().isNotEmpty ||
+        (c.id.trim().isNotEmpty && billedIds.contains(c.id.trim()));
+  }
+
+  /// Summarizes Pending Challan IN/OUT quantities per medicine.identityKey in O(N)
+  static Map<String, ({double pendingInQty, double pendingOutQty, int pendingInCount, int pendingOutCount})>
+      summarizePendingChallanImpact({
+    required List<Medicine> medicines,
+    required List<SaleChallan> saleChallans,
+    required List<PurchaseChallan> purchaseChallans,
+    List<Sale> sales = const [],
+    List<Purchase> purchases = const [],
+  }) {
+    final billedSaleIds = collectBilledSaleChallanIds(sales);
+    final billedPurIds = collectBilledPurchaseChallanIds(purchases);
+
+    final Map<String, Medicine> byId = {};
+    final Map<String, Medicine> byName = {};
+    for (final m in medicines) {
+      if (m.id.trim().isNotEmpty) byId[m.id.trim()] = m;
+      if (m.systemId.trim().isNotEmpty) byId[m.systemId.trim()] = m;
+      if (m.identityKey.trim().isNotEmpty) byId[m.identityKey.trim()] = m;
+      final nameU = m.name.trim().toUpperCase();
+      if (nameU.isNotEmpty) byName[nameU] = m;
+    }
+
+    Medicine? resolveMed(String medId, String medName) {
+      final cid = medId.trim();
+      if (cid.isNotEmpty && byId.containsKey(cid)) return byId[cid];
+      final cn = medName.trim().toUpperCase();
+      if (cn.isNotEmpty && byName.containsKey(cn)) return byName[cn];
+      return null;
+    }
+
+    final Map<String, ({double inQ, double outQ, Set<String> inIds, Set<String> outIds})> acc = {};
+
+    for (final pc in purchaseChallans) {
+      if (!isPendingStockActivePurchaseChallan(pc, billedIds: billedPurIds)) continue;
+      for (final it in pc.items) {
+        final med = resolveMed(it.medicineID, it.name);
+        if (med == null) continue;
+        final cur = acc[med.identityKey] ?? (inQ: 0.0, outQ: 0.0, inIds: <String>{}, outIds: <String>{});
+        cur.inIds.add(pc.id.isNotEmpty ? pc.id : pc.internalNo);
+        acc[med.identityKey] = (
+          inQ: cur.inQ + it.qty + it.freeQty,
+          outQ: cur.outQ,
+          inIds: cur.inIds,
+          outIds: cur.outIds,
+        );
+      }
+    }
+
+    for (final sc in saleChallans) {
+      if (!isPendingStockActiveSaleChallan(sc, billedIds: billedSaleIds)) continue;
+      for (final it in sc.items) {
+        final med = resolveMed(it.medicineID, it.name);
+        if (med == null) continue;
+        final cur = acc[med.identityKey] ?? (inQ: 0.0, outQ: 0.0, inIds: <String>{}, outIds: <String>{});
+        cur.outIds.add(sc.id.isNotEmpty ? sc.id : sc.billNo);
+        acc[med.identityKey] = (
+          inQ: cur.inQ,
+          outQ: cur.outQ + it.qty + it.freeQty,
+          inIds: cur.inIds,
+          outIds: cur.outIds,
+        );
+      }
+    }
+
+    return acc.map((k, v) => MapEntry(k, (
+      pendingInQty: v.inQ,
+      pendingOutQty: v.outQ,
+      pendingInCount: v.inIds.length,
+      pendingOutCount: v.outIds.length,
+    )));
+  }
+
+  /// 2. THE GREAT INVENTORY REBUILD (CN/DN + Pending Challans Impact Integrated with Loose Stock & All 4 Batch/Expiry Configs)
   static void rebuildAllInventory({
     required List<Medicine> medicines,
     required Map<String, List<BatchInfo>> batchHistory,
@@ -248,6 +410,9 @@ class InventoryLogicCenter {
     required List<Sale> sales,
     required List<SaleReturn> saleReturns,
     required List<PurchaseReturn> purchaseReturns,
+    List<SaleChallan> saleChallans = const [],
+    List<PurchaseChallan> purchaseChallans = const [],
+    bool includePendingChallans = true,
   }) {
     // STEP 0: Consolidate any legacy med.id / med.name keys into med.identityKey
     for (final med in medicines) {
@@ -381,6 +546,44 @@ class InventoryLogicCenter {
     for (var ret in purchaseReturns.where((r) => r.isDeleted != 1 && (r.status.isEmpty || r.status == "Active"))) {
       for (var item in ret.items) {
         if (item.isBreakage == false) {
+          _updateStock(
+            batchHistory,
+            medicines,
+            item.medicineID,
+            item.name,
+            item.batch,
+            (item.qty + item.freeQty),
+            false,
+            item,
+          );
+        }
+      }
+    }
+
+    // STEP E2 & E3: PENDING CHALLANS (Live Stock Impact — Billed/Cancelled/Deleted Challans NEVER double-count)
+    if (includePendingChallans && (purchaseChallans.isNotEmpty || saleChallans.isNotEmpty)) {
+      final billedPurIds = collectBilledPurchaseChallanIds(purchases);
+      final billedSaleIds = collectBilledSaleChallanIds(sales);
+
+      for (var pc in purchaseChallans) {
+        if (!isPendingStockActivePurchaseChallan(pc, billedIds: billedPurIds)) continue;
+        for (var item in pc.items) {
+          _updateStock(
+            batchHistory,
+            medicines,
+            item.medicineID,
+            item.name,
+            item.batch,
+            (item.qty + item.freeQty),
+            true,
+            item,
+          );
+        }
+      }
+
+      for (var sc in saleChallans) {
+        if (!isPendingStockActiveSaleChallan(sc, billedIds: billedSaleIds)) continue;
+        for (var item in sc.items) {
           _updateStock(
             batchHistory,
             medicines,

@@ -811,6 +811,8 @@ class MasterSyncOrchestrator {
               sales: phApp.sales,
               saleReturns: phApp.saleReturns,
               purchaseReturns: phApp.purchaseReturns,
+              saleChallans: phApp.saleChallans,
+              purchaseChallans: phApp.purchaseChallans,
             );
             phApp.save(triggerCloudSync: false);
             phApp.notifyListeners();
@@ -1643,6 +1645,8 @@ class MasterSyncOrchestrator {
           sales: phApp.sales,
           saleReturns: phApp.saleReturns,
           purchaseReturns: phApp.purchaseReturns,
+          saleChallans: phApp.saleChallans,
+          purchaseChallans: phApp.purchaseChallans,
         );
         phApp.save(triggerCloudSync: false);
         phApp.notifyListeners();

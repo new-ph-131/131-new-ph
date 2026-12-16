@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:pharoah_erp/app_date_logic.dart';
 import 'package:pharoah_erp/expiry_master.dart';
 import 'package:pharoah_erp/models.dart';
+import 'package:pharoah_erp/logic/challan_passbook_helper.dart';
 import 'package:pharoah_erp/pharoah_manager.dart';
 
 class VendorInwardSummary {
@@ -119,7 +120,12 @@ class AppStockAnalyticsEngine {
   static ({
     List<Map<String, dynamic>> rawTxns,
     List<String> batchLabels,
-  }) buildMovementTransactions(PharoahManager ph, Medicine medicine) {
+    ChallanPassbookSummary challanSummary,
+  }) buildMovementTransactions(
+    PharoahManager ph,
+    Medicine medicine, {
+    bool groupPendingChallans = true,
+  }) {
     final cleanMedName = medicine.name.trim().toUpperCase();
     final medId = medicine.id;
     final sysId = medicine.systemId;
@@ -137,6 +143,13 @@ class AppStockAnalyticsEngine {
 
     String batchLabel(String raw) => raw.trim().isEmpty ? "NO BATCH" : raw.trim();
 
+    final challanSummary = ChallanPassbookHelper.analyzeForMedicine(
+      medicine: medicine,
+      saleChallans: ph.saleChallans,
+      purchaseChallans: ph.purchaseChallans,
+      sales: ph.sales,
+      purchases: ph.purchases,
+    );
     final List<Map<String, dynamic>> rawTxns = [];
     final batchesInHistory = ph.getBatchesForMedicine(medicine);
 
@@ -223,6 +236,7 @@ class AppStockAnalyticsEngine {
             'type': 'PURCHASE',
             'typeLabel': 'Purchase Inward',
             'docNo': p.billNo.isNotEmpty ? p.billNo : p.internalNo,
+            'sourceChallanTag': challanSummary.billToChallanTag['PUR:${p.id.trim()}'] ?? '',
             'party': p.distributorName.isNotEmpty ? p.distributorName : 'Supplier',
             'batch': batchLabel(it.batch),
             'exp': it.exp,
@@ -247,6 +261,7 @@ class AppStockAnalyticsEngine {
             'type': 'SALE',
             'typeLabel': 'Sale Invoice',
             'docNo': s.billNo,
+            'sourceChallanTag': challanSummary.billToChallanTag['SALE:${s.id.trim()}'] ?? '',
             'party': s.partyName.isNotEmpty ? s.partyName : 'Counter Customer',
             'batch': batchLabel(it.batch),
             'exp': it.exp,
@@ -311,6 +326,15 @@ class AppStockAnalyticsEngine {
       }
     }
 
+    // 5. Pending Challans (Live Stock Impact — grouped by Party+Batch when volume > 3)
+    rawTxns.addAll(
+      challanSummary.buildTimelineChallanRows(
+        groupByParty: groupPendingChallans,
+        batchFilter: "ALL_BATCHES",
+        isDark: false,
+      ),
+    );
+
     // Sort chronologically ascending with Opening Stock first
     rawTxns.sort((a, b) {
       final int soA = (a['sortOrder'] as int?) ?? 1;
@@ -329,7 +353,7 @@ class AppStockAnalyticsEngine {
       allBatches.add(batchLabel(b.batch));
     }
 
-    return (rawTxns: rawTxns, batchLabels: allBatches.toList()..sort());
+    return (rawTxns: rawTxns, batchLabels: allBatches.toList()..sort(), challanSummary: challanSummary);
   }
 
   /// Gathers all vendor inward records & comparative rate summaries

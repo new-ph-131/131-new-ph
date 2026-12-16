@@ -1217,6 +1217,12 @@ class MultiFyCloudVault {
       final List<PurchaseReturn> pRet = (await readList('p_return.json'))
           .map((e) => PurchaseReturn.fromMap(Map<String, dynamic>.from(e as Map)))
           .toList();
+      final List<SaleChallan> sChal = (await readList('s_challan.json'))
+          .map((e) => SaleChallan.fromMap(Map<String, dynamic>.from(e as Map)))
+          .toList();
+      final List<PurchaseChallan> pChal = (await readList('p_challan.json'))
+          .map((e) => PurchaseChallan.fromMap(Map<String, dynamic>.from(e as Map)))
+          .toList();
 
       final Map<String, List<BatchInfo>> bats = {};
       final File batsFile = File('$fyDirPath/bats.json');
@@ -1240,6 +1246,8 @@ class MultiFyCloudVault {
         sales: sales,
         saleReturns: sRet,
         purchaseReturns: pRet,
+        saleChallans: sChal,
+        purchaseChallans: pChal,
       );
 
       await File('$fyDirPath/meds.json').writeAsString(

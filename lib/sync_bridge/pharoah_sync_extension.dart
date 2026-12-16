@@ -29,6 +29,8 @@ extension PharoahSyncExtension on PharoahManager {
       sales: sales,
       saleReturns: saleReturns,
       purchaseReturns: purchaseReturns,
+      saleChallans: saleChallans,
+      purchaseChallans: purchaseChallans,
     );
 
     await save();
@@ -66,6 +68,8 @@ extension PharoahSyncExtension on PharoahManager {
       sales: sales,
       saleReturns: saleReturns,
       purchaseReturns: purchaseReturns,
+      saleChallans: saleChallans,
+      purchaseChallans: purchaseChallans,
     );
 
     await save();

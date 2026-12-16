@@ -382,7 +382,7 @@ class FastPullEngine {
             }
             if (d1SalesMutated || d1PurcMutated || d1VoucMutated || d1SrMutated || d1PrMutated || d1GstMutated || d1CfgMutated || d1SeriesMutated || d1ScReverted || d1PcReverted || d1ScBilled || d1PcBilled || d1ScDirectMutated || d1PcDirectMutated) {
               d1AnyMutated = true;
-              if (d1SalesMutated || d1PurcMutated || d1SrMutated || d1PrMutated) {
+              if (d1SalesMutated || d1PurcMutated || d1SrMutated || d1PrMutated || d1ScReverted || d1PcReverted || d1ScBilled || d1PcBilled || d1ScDirectMutated || d1PcDirectMutated) {
                 InventoryLogicCenter.rebuildAllInventory(
                   medicines: ph.medicines,
                   batchHistory: ph.batchHistory,
@@ -390,6 +390,8 @@ class FastPullEngine {
                   sales: ph.sales,
                   saleReturns: ph.saleReturns,
                   purchaseReturns: ph.purchaseReturns,
+                  saleChallans: ph.saleChallans,
+                  purchaseChallans: ph.purchaseChallans,
                 );
                 await File('$workingDir/meds.json').writeAsString(
                   jsonEncode(ph.medicines.map((e) => e.toMap()).toList()),
@@ -810,6 +812,8 @@ class FastPullEngine {
           sales: ph.sales,
           saleReturns: ph.saleReturns,
           purchaseReturns: ph.purchaseReturns,
+          saleChallans: ph.saleChallans,
+          purchaseChallans: ph.purchaseChallans,
         );
 
         // Save directly to local disk files

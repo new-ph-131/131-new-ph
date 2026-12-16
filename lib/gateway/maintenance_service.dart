@@ -116,7 +116,9 @@ class MaintenanceService {
         purchases: ph.purchases,
         sales: ph.sales,
         saleReturns: ph.saleReturns,
-        purchaseReturns: ph.purchaseReturns
+        purchaseReturns: ph.purchaseReturns,
+        saleChallans: ph.saleChallans,
+        purchaseChallans: ph.purchaseChallans,
       );
       await Future.delayed(const Duration(milliseconds: 200));
 

@@ -266,14 +266,14 @@ class WebStockAnalysisPdf {
                   decoration: pw.BoxDecoration(color: idx % 2 == 0 ? PdfColors.grey50 : PdfColors.white),
                   children: [
                     _pdfTd(DateFormat('dd/MM/yy').format(t['date'] as DateTime)),
-                    _pdfTd(t['typeLabel'].toString(), isLeft: true),
+                    _pdfTd(((t['sourceChallanTag'] ?? '').toString().isNotEmpty ? '${t['typeLabel']} (${t['sourceChallanTag']})' : t['typeLabel'].toString()), isLeft: true),
                     _pdfTd(t['docNo'].toString(), isBold: true),
                     _pdfTd(t['party'].toString(), isLeft: true),
                     _pdfTd(t['batch'].toString()),
                     _pdfTd((t['inQty'] as double) > 0 ? "+${formatQty(t['inQty'])}" : "-", isRight: true),
                     _pdfTd((t['outQty'] as double) > 0 ? "-${formatQty(t['outQty'])}" : "-", isRight: true),
                     _pdfTd((t['rate'] as double).toStringAsFixed(2), isRight: true),
-                    _pdfTd("${formatQty(t['balance'])} Qty", isRight: true, isBold: true),
+                    _pdfTd("${formatQty((t['balance'] as num?)?.toDouble() ?? 0.0)} Qty", isRight: true, isBold: true),
                   ],
                 );
               }),

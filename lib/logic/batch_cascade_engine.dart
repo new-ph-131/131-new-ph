@@ -354,6 +354,8 @@ class BatchCascadeEngine {
       sales: sales,
       saleReturns: saleReturns,
       purchaseReturns: purchaseReturns,
+      saleChallans: saleChallans,
+      purchaseChallans: purchaseChallans,
     );
 
     return mutatedCount;
@@ -460,6 +462,8 @@ class BatchCascadeEngine {
       sales: sales,
       saleReturns: saleReturns,
       purchaseReturns: purchaseReturns,
+      saleChallans: saleChallans,
+      purchaseChallans: purchaseChallans,
     );
 
     return (

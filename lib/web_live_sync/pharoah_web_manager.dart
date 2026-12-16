@@ -1700,6 +1700,8 @@ class PharoahWebManager with ChangeNotifier {
       sales: sales,
       saleReturns: saleReturns,
       purchaseReturns: purchaseReturns,
+      saleChallans: saleChallans,
+      purchaseChallans: purchaseChallans,
     );
   }
 
@@ -4225,6 +4227,7 @@ class PharoahWebManager with ChangeNotifier {
     final auditDetails = "Cancelled Sale Challan ${targetC.billNo} (UUID: $cId, priorStatus: $priorStatus) by $actor.";
     addLog("CANCEL_SALE_CHALLAN", auditDetails);
 
+    rebuildInventory();
     SaleChallanSyncModule.onSaleChallanCancelled(targetC, activeStoreToken);
     trackPendingD1Write(
       D1SalesLedgerService.onSaleChallanCancelled(
@@ -4340,6 +4343,7 @@ class PharoahWebManager with ChangeNotifier {
     final auditDetails = "Cancelled Purchase Challan ${targetC.internalNo} (UUID: $cId, priorStatus: $priorStatus) by $actor.";
     addLog("CANCEL_PURCHASE_CHALLAN", auditDetails);
 
+    rebuildInventory();
     PurchaseChallanSyncModule.onPurchaseChallanCancelled(targetC, activeStoreToken);
     trackPendingD1Write(
       D1SalesLedgerService.onPurchaseChallanCancelled(
@@ -4516,6 +4520,7 @@ class PharoahWebManager with ChangeNotifier {
     } else {
       saleChallans.removeWhere((item) => item.id == challanId || (bNo.isNotEmpty && item.billNo.trim().toUpperCase() == bNo && item.effectiveOriginalFy == cOfy));
     }
+    rebuildInventory();
     _snapshotActiveFyToVault();
     propagateChallanDeletionAcrossVault(
       challanId: cId.isNotEmpty ? cId : challanId,
@@ -4700,6 +4705,7 @@ class PharoahWebManager with ChangeNotifier {
           (pId.isNotEmpty && bNo.isNotEmpty && item.partyId.trim().toUpperCase() == pId && item.billNo.trim() == bNo)))
       );
     }
+    rebuildInventory();
     _snapshotActiveFyToVault();
     propagateChallanDeletionAcrossVault(
       challanId: cId.isNotEmpty ? cId : challanId,

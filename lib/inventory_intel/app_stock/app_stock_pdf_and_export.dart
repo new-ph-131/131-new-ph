@@ -278,7 +278,7 @@ class AppStockPdfAndExport {
                   decoration: pw.BoxDecoration(color: idx % 2 == 0 ? PdfColors.grey50 : PdfColors.white),
                   children: [
                     _pdfTd(DateFormat('dd/MM/yy').format(t['date'] as DateTime)),
-                    _pdfTd(t['typeLabel'].toString(), isLeft: true),
+                    _pdfTd(((t['sourceChallanTag'] ?? '').toString().isNotEmpty ? '${t['typeLabel']} (${t['sourceChallanTag']})' : t['typeLabel'].toString()), isLeft: true),
                     _pdfTd(t['docNo'].toString(), isBold: true),
                     _pdfTd(t['party'].toString(), isLeft: true),
                     _pdfTd(t['batch'].toString()),
