@@ -449,7 +449,10 @@ void main() {
     final ph = createAppManager();
     final med = makeMed(stock: 100.0);
     ph.medicines = [med];
-    ph.batchHistory[med.identityKey] = [makeOpeningBatch(openingQty: 100.0)];
+    ph.batchHistory[med.identityKey] = [
+      makeOpeningBatch(openingQty: 90.0, batch: 'B1'),
+      makeOpeningBatch(openingQty: 10.0, batch: 'B2'),
+    ];
 
     final partyA = Party(id: 'PA', name: 'Apollo Medicos');
     final partyB = Party(id: 'PB', name: 'Bharat Pharma');
